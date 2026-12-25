@@ -3,8 +3,8 @@
 import re
 from dataclasses import dataclass
 
-# "[Sokha]: Hello" or "Sokha: Hello" at the start of a line.
-_SPEAKER = re.compile(r"^\s*(?:\[([^\]\n]{1,40})\]\s*:?|([^\W\d_][^:\n\[\]]{0,39}):)\s*(.*)$")
+# "[Sokha]: Hello" or "Sokha: Hello" at the start of a line. A bare "[laughs]" is ordinary text.
+_SPEAKER = re.compile(r"^\s*(?:\[([^\]\n]{1,40})\]\s*:|([^\W\d_][^:\n\[\]]{0,39}):)\s*(.*)$")
 # After sentence punctuation. Khmer (។ ៕), Chinese and Japanese put no space after it.
 _SENTENCES = re.compile(r"(?<=[.!?؟।])\s+|(?<=[។៕。！？])\s*|\n+")
 _CLAUSES = re.compile(r"(?<=[,;:،])\s+|(?<=[，；、])|(?<=\u200b)|\s+")
@@ -24,12 +24,16 @@ def speakers_in(text: str) -> list[str]:
 
 
 def parse_turns(text: str, cast: list[str]) -> list[Turn]:
-    """Split a script by speaker. Only names in the cast count, so "Note: ..." stays ordinary text."""
+    """Split a script by speaker, dropping the names so they are never read aloud.
+
+    A name in brackets always counts. Without brackets it must be in the cast, so "Note: ..." stays ordinary text.
+    """
     known = {name.casefold(): name for name in cast}
     turns: list[Turn] = []
     for line in text.splitlines():
         m = _SPEAKER.match(line)
-        name = known.get((m.group(1) or m.group(2)).strip().casefold()) if m else None
+        label = (m.group(1) or m.group(2)).strip() if m else ""
+        name = known.get(label.casefold()) or (label if m and m.group(1) else None)
         if name:
             turns.append(Turn(name, m.group(3)))
         elif turns:

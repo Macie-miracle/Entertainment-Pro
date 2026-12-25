@@ -192,6 +192,15 @@ def stream_media(media_id: str, user: CurrentUser, db: DB) -> FileResponse:
     return FileResponse(_convert(m, "mp3"), media_type="audio/mpeg", headers=_SAFE)
 
 
+@router.get("/media/{media_id}/peaks", tags=["Media"])
+def media_peaks(media_id: str, user: CurrentUser, db: DB) -> list[float]:
+    """Loudness over time, from 0 to 1, for drawing a waveform."""
+    try:
+        return storage.peaks(owned(db, MediaAsset, media_id, user))
+    except audio.AudioError as e:
+        raise HTTPException(422, str(e)) from None
+
+
 @router.get("/media/{media_id}/download", tags=["Media"], response_class=FileResponse)
 def download_media(
     media_id: str,

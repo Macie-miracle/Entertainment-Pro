@@ -40,9 +40,8 @@ def test_each_speaker_gets_their_voice(client, fake_voices):
     text = "Opening line.\n[Sokha]: Hi.\n[Dara]: Hey."
     job = finished(client, say(client, text=text, voice_id="local:test:Ana", speaker_voices={"Dara": "local:test:Ben"}))
     assert job["status"] == "succeeded"
-    # Sokha has no voice of their own, so the line stays with the narrator.
-    assert [v for v, _ in fake_voices] == ["Ana", "Ben"]
-    assert fake_voices[1] == ("Ben", "Hey.")
+    # Sokha has no voice of their own, so the narrator reads the line, but never the name.
+    assert fake_voices == [("Ana", "Opening line."), ("Ana", "Hi."), ("Ben", "Hey.")]
     est = client.post("/api/v1/tts/estimate", json={"text": text, "language": "en"}).json()
     assert est["speakers"] == ["Sokha", "Dara"]
 

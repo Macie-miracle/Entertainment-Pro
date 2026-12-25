@@ -1,0 +1,178 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const problems: string[] = [];
+let page: Page;
+let transcript = "";
+
+// One person's session from start to finish. Each step uses what the one before it made.
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async ({ browser }) => {
+  page = await (await browser.newContext()).newPage();
+  page.on("pageerror", (e) => problems.push(e.message));
+  // Being signed out (401) and asking for a missing Khmer voice (422) are part of the story below.
+  page.on("console", (m) => m.type() === "error" && !/status of (401|422)/.test(m.text()) && problems.push(m.text()));
+});
+test.afterAll(() => page.context().close());
+
+const seconds = (file: string) =>
+  Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString());
+
+test("signing up opens the app", async () => {
+  await page.goto("/speech");
+  await expect(page).toHaveURL(/login/);
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Name").fill("Sokha Chan");
+  await page.getByLabel("Email").fill("sokha@example.com");
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Hello, Sokha" })).toBeVisible();
+});
+
+test("a project can be made", async () => {
+  await page.getByRole("link", { name: "Projects" }).click();
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Car commercial");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: "Car commercial" })).toBeVisible();
+  await page.getByRole("link", { name: "Generate speech" }).click();
+});
+
+test("a two-voice script becomes real audio", async () => {
+  await page.getByLabel("Script").fill("[Anna]: Welcome to the studio.\n[Ben]: This car was built for the long road home.");
+  await page.getByRole("button", { name: "Choose a voice for Ben" }).click();
+  await page.getByRole("button", { name: "Choose: Michael" }).click();
+  await expect(page.getByText("Michael")).toBeVisible();
+  await page.getByRole("button", { name: "Generate speech" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "Welcome to the studio" }).last();
+  await expect(row.getByRole("button", { name: /^Play/ })).toBeVisible({ timeout: 60_000 });
+
+  await row.getByLabel(/^Download/).click();
+  const download = page.waitForEvent("download");
+  await row.getByRole("link", { name: "WAV" }).click();
+  const file = await (await download).path();
+  expect(readFileSync(file).subarray(0, 4).toString()).toBe("RIFF");
+  expect(seconds(file)).toBeGreaterThan(3);
+
+  await row.getByRole("button", { name: /^Play/ }).click();
+  await expect(page.getByRole("region", { name: "Player" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.currentTime ?? 0)).toBeGreaterThan(0.5);
+});
+
+test("the player keeps going on other pages", async () => {
+  await page.getByRole("link", { name: "Speech to text" }).click();
+  await expect(page.getByRole("region", { name: "Player" })).toBeVisible();
+  await page.getByRole("button", { name: "Close player" }).click();
+});
+
+test("that audio transcribes back, and edits are kept", async () => {
+  await page.getByRole("button", { name: "From library" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Welcome to the studio/ }).click();
+  await page.getByRole("button", { name: "Transcribe", exact: true }).click();
+  await page.getByRole("link", { name: "Open transcript" }).click({ timeout: 60_000 });
+  const texts = page.getByRole("textbox", { name: /^Text at/ });
+  const all = async () => (await texts.evaluateAll((e) => e.map((t) => (t as HTMLTextAreaElement).value))).join(" ");
+  await expect(texts.first()).toBeVisible();
+  expect(await all()).toMatch(/long road home/i);
+
+  await texts.first().fill("ស្វាគមន៍មកកាន់ស្ទូឌីយោ");
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await page.reload();
+  await expect(texts.first()).toHaveValue("ស្វាគមន៍មកកាន់ស្ទូឌីយោ");
+
+  await page.getByLabel("Export transcript").click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Subtitles (SRT)" }).click();
+  const srt = readFileSync(await (await download).path(), "utf8");
+  expect(srt).toMatch(/^1\n00:00:0\d,\d{3} --> 00:00:0\d,\d{3}\nស្វាគមន៍មកកាន់ស្ទូឌីយោ/);
+});
+
+test("a microphone recording can be cleaned up", async () => {
+  await page.getByRole("link", { name: "Audio clean-up" }).click();
+  await page.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByRole("timer")).toHaveText("0:03");
+  await page.getByRole("button", { name: "Stop and use" }).click();
+  await expect(page.getByText(/^Recording .+webm$/)).toBeVisible();
+  await page.getByRole("button", { name: "Clean up audio" }).click();
+  const table = page.getByRole("region", { name: "Before and after" });
+  await expect(table).toBeVisible({ timeout: 60_000 });
+  await expect(table.getByRole("row", { name: /Loudness/ })).toContainText("LUFS");
+});
+
+test("a large upload gets through", async () => {
+  await page.getByRole("link", { name: "Media", exact: true }).click();
+  const file = test.info().outputPath("long.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=d=400:r=48000", "-ac", "2", file]); // 77 MB
+  await page.locator("input[type=file]").setInputFiles(file);
+  await expect(page.getByText("long.wav")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Delete long.wav" }).click();
+  await page.getByRole("button", { name: "Delete file" }).click();
+  await expect(page.getByText("long.wav")).toHaveCount(0);
+});
+
+test("Khmer explains what it needs", async () => {
+  await page.getByRole("link", { name: "Text to speech" }).click();
+  await page.getByLabel("Language").selectOption("km");
+  await page.getByLabel("Script").fill("សួស្តី");
+  await expect(page.getByText("No Khmer voice is available yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Generate speech" })).toBeDisabled();
+  await page.getByRole("link", { name: "Open the Model center" }).click();
+  await expect(page.getByRole("row", { name: /Khmer/ })).toContainText("Needs a cloud provider");
+});
+
+test("an API key works from outside the browser", async ({ playwright }) => {
+  await page.getByRole("link", { name: "Developer API" }).click();
+  await page.getByLabel("Name for a new key").fill("Test");
+  await page.getByRole("button", { name: "Create key" }).click();
+  const key = await page.getByLabel("New key", { exact: true }).inputValue();
+  const http = await playwright.request.newContext({ baseURL: "http://127.0.0.1:3100", extraHTTPHeaders: { Authorization: `Bearer ${key}` } });
+  expect((await http.get("/api/v1/media")).status()).toBe(200);
+  expect((await http.get("/api/v1/me")).status()).toBe(401);
+  await page.keyboard.press("Escape");
+});
+
+test("search jumps to a transcript with the keyboard", async () => {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: /Search/ }).fill("welcome");
+  await expect(page.getByRole("option", { name: /Transcript/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/transcripts/);
+  transcript = new URL(page.url()).pathname;
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`every page is accessible in ${theme} mode`, async () => {
+    await page.evaluate((t) => localStorage.setItem("theme", t), theme);
+    const failures: string[] = [];
+    for (const path of ["/", "/speech", "/transcribe", "/enhance", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      failures.push(...violations.map((v) => `${path} ${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`));
+    }
+    expect(failures).toEqual([]);
+  });
+}
+
+test("nothing overflows on a phone", async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const wide: string[] = [];
+  for (const path of ["/", "/speech", "/transcribe", "/enhance", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(path);
+  }
+  expect(wide).toEqual([]);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Hello, Sokha" })).toBeVisible();
+});
+
+test("the browser console stayed clean", () => {
+  expect(problems).toEqual([]);
+});

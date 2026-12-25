@@ -58,8 +58,8 @@ def run_tts(ctx: JobContext) -> dict:
     done = 0
 
     for turn in turns:
-        role = turn.speaker or ""
-        options = [Voice(**v) for v in p["cast"].get(role) or p["cast"][""] if v["provider"] in engines]
+        role = turn.speaker if turn.speaker in p["cast"] else ""
+        options = [Voice(**v) for v in p["cast"][role] if v["provider"] in engines]
         if role in chosen:
             options = [chosen[role]]
         if not options:

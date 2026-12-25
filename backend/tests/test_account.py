@@ -108,7 +108,7 @@ def test_users_cannot_reach_each_others_records(client, other, upload, fake_voic
     drain()
     transcript = client.get(f"/api/v1/jobs/{job}").json()["result"]["transcript_id"]
     for path in [
-        f"media/{media}", f"media/{media}/stream", f"media/{media}/download", f"projects/{project}", f"jobs/{job}",
+        f"media/{media}", f"media/{media}/stream", f"media/{media}/download", f"media/{media}/peaks", f"projects/{project}", f"jobs/{job}",
         f"transcripts/{transcript}", f"transcripts/{transcript}/export",
     ]:  # fmt: skip
         assert client.get(f"/api/v1/{path}").status_code == 200, path

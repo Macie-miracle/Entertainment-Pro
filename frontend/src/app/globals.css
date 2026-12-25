@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --canvas: #f6f4f7;
+  --panel: #ffffff;
+  --sunk: #eeebf0;
+  --line: #e0dae4;
+  --edge: #8d8295;
+  --ink: #221a27;
+  --muted: #665b6d;
+  --accent: #a81c56;
+  --accent-ink: #ffffff;
+  --accent-soft: #fbe9f0;
+  --good: #1a6e46;
+  --warn: #8a5200;
+  --bad: #b3261e;
+  --wave: #c9bfce;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #161218;
+  --panel: #1f1a22;
+  --sunk: #2a232e;
+  --line: #372f3c;
+  --edge: #8a7e92;
+  --ink: #f1ecf3;
+  --muted: #b0a5b6;
+  --accent: #ff7fae;
+  --accent-ink: #2b0716;
+  --accent-soft: #41202e;
+  --good: #6fd3a0;
+  --warn: #f0b45c;
+  --bad: #ff8f85;
+  --wave: #574c5e;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: "Schibsted Grotesk Variable", "Noto Sans Khmer Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink font-sans text-[15px] leading-normal antialiased;
+  }
+  /* Khmer stacks vowels and subscripts above and below the line. */
+  :lang(km) {
+    line-height: 2;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  input[type="range"],
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+  }
+  dialog {
+    @apply bg-panel text-ink m-auto max-h-[85dvh] w-[min(40rem,calc(100vw-2rem))] rounded-xl p-0 shadow-2xl;
+  }
+  dialog::backdrop {
+    background: rgb(20 10 25 / 0.5);
+  }
+}
+
+@layer components {
+  .input {
+    @apply border-edge bg-panel text-ink placeholder:text-muted w-full rounded-lg border px-3 py-2 disabled:opacity-60;
+  }
+  .panel {
+    @apply bg-panel border-line rounded-xl border;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

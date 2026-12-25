@@ -205,7 +205,7 @@ def _plan(body: SpeechPlan, user: CurrentUser, db: DB) -> tuple[str, dict[str, l
     if not turns:
         raise HTTPException(422, "The text has nothing to read aloud.")
     for turn in turns:
-        cost += tts_cost(cast[turn.speaker or ""][0].provider, len(turn.text))
+        cost += tts_cost(cast.get(turn.speaker or "", cast[""])[0].provider, len(turn.text))
     # A fallback may only be used when it costs no more than what the user sees and approves.
     for role, options in cast.items():
         cast[role] = [v for v in options if tts_cost(v.provider, 1000) <= tts_cost(options[0].provider, 1000)]

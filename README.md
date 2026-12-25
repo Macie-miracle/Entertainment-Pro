@@ -1,0 +1,40 @@
+# Vocal Expert AI
+
+Turn scripts into speech, recordings into text, and rough audio into clean audio, in one web app with an API.
+
+Speech runs on your own server with open models, for free. Connect an Azure AI Speech or ElevenLabs key to add Khmer and more voices.
+
+**Status:** Phase 01 (Foundation) and the Core Audio MVP of the master prompt, plus audio clean-up. Everything in the app works; nothing is a mock-up. What is not built yet is listed in the [roadmap](docs/ROADMAP.md).
+
+## Start it
+
+You need Docker and about 4 GB of free disk space and memory.
+
+```sh
+cp .env.example .env    # then fill in the two values
+docker compose up --build
+```
+
+The first start downloads about 1 GB of speech models. Then open <http://localhost:3000> and create an account. To run it without Docker, see [Installing](docs/INSTALL.md).
+
+## What it does
+
+- **Text to speech:** 10 languages out of the box, one voice or a whole cast, with speed, pitch, pauses and a pronunciation dictionary. MP3, WAV, AAC, FLAC and OGG.
+- **Speech to text:** audio, video or a microphone recording. Edit the transcript next to its audio, then export TXT, DOCX, SRT, VTT, CSV or JSON.
+- **Audio clean-up:** noise, hum, wind, clipping, sharp S sounds, silences and loudness, with measurements before and after.
+- **Projects, media library and voice library** with search (Ctrl K).
+- **Model center:** connect providers, and see which languages really work and how each model is licensed.
+- **Developer API:** everything above over HTTP, documented at `/api/docs`.
+- **Spending control:** every paid job shows its price first, and a monthly limit stops the rest.
+
+## Guides
+
+| | |
+|---|---|
+| [Installing and deploying](docs/INSTALL.md) | Docker, local development, going live, backups |
+| [User guide](docs/USER_GUIDE.md) | Making speech, transcripts and clean audio |
+| [Administrator guide](docs/ADMIN_GUIDE.md) | People, settings, models, troubleshooting |
+| [Architecture](docs/ARCHITECTURE.md) | How it is built, the database, adding a provider |
+| [Models, licenses and costs](docs/MODEL_REGISTRY.md) | What each model can do, may be used for, and costs |
+| [Security](docs/SECURITY.md) | What is protected, and what is not yet |
+| [Roadmap](docs/ROADMAP.md) | Finished, missing and next, with acceptance criteria |

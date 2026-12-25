@@ -1,8 +1,10 @@
 """Media files on local disk. Keys are generated here and never come from a user."""
 
+import json
 import shutil
 from pathlib import Path
 
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -63,3 +65,15 @@ def converted(asset: MediaAsset, fmt: str) -> Path:
         finally:
             tmp.unlink(missing_ok=True)
     return dest
+
+
+def peaks(asset: MediaAsset, count: int = 800) -> list[float]:
+    """The waveform's outline, worked out once so browsers don't have to decode the whole file."""
+    dest = path_for(asset.storage_key).parent / "peaks.json"
+    if not dest.exists():
+        samples = np.abs(audio.decode_mono(path_for(asset.storage_key), 8_000))
+        values = [round(float(part.max()), 3) for part in np.array_split(samples, min(count, len(samples)))]
+        tmp = dest.with_name(f"{new_id()}.tmp.json")
+        tmp.write_text(json.dumps(values))
+        tmp.replace(dest)
+    return json.loads(dest.read_text())

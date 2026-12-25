@@ -107,3 +107,9 @@ def test_deleting_a_project_keeps_its_files(client, upload):
     m = upload(client, project_id=p["id"]).json()
     client.delete(f"/api/v1/projects/{p['id']}")
     assert client.get(f"/api/v1/media/{m['id']}").json()["project_id"] is None
+
+
+def test_waveform_outline(client, upload):
+    m = upload(client).json()
+    peaks = client.get(f"/api/v1/media/{m['id']}/peaks").json()
+    assert len(peaks) == 800 and 0.05 < max(peaks) <= 1

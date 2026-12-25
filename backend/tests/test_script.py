@@ -8,6 +8,8 @@ def test_speakers_need_brackets_or_the_cast():
         Turn("Sokha", "Hello.\nHow are you?"),
         Turn("Dara", "Fine.\nNote: keep this."),
     ]
+    # An uncast name is still a label, not something to read out.
+    assert parse_turns("[Sokha]: Hello.\n[laughs] Yes.", []) == [Turn("Sokha", "Hello.\n[laughs] Yes.")]
     assert parse_turns("Note: one.", []) == [Turn(None, "Note: one.")]
 
 

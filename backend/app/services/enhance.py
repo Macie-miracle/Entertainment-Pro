@@ -29,6 +29,7 @@ class Measurements(BaseModel):
     true_peak_db: float | None
     loudness_range: float | None
     noise_floor_db: float | None = Field(description="Level of the quietest moments.")
+    signal_to_noise_db: float | None = Field(description="How far loud moments stand above the quietest ones.")
     clipped_samples: int
     duration_seconds: float
     findings: list[str]
@@ -95,6 +96,7 @@ def measure(path: Path) -> Measurements:
     m = Measurements(
         loudness_lufs=_number(loud.get("input_i")), true_peak_db=_number(loud.get("input_tp")),
         loudness_range=_number(loud.get("input_lra")), noise_floor_db=noise_floor,
+        signal_to_noise_db=headroom,
         clipped_samples=clipped, duration_seconds=round(audio.probe(path).duration, 2), findings=[],
     )  # fmt: skip
     if m.loudness_lufs is None or m.loudness_lufs <= -69:

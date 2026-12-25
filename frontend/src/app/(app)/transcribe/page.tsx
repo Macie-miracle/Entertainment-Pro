@@ -8,7 +8,7 @@ import { ProjectSelect } from "@/components/project-select";
 import { TranscriptList } from "@/components/transcript-list";
 import { attempt, Button, Field, Loading, Notice, PageTitle, Select } from "@/components/ui";
 import { ApiError, api, type Media, type ModelCenter, type ProviderId, refresh, type TranscriptSummary, useApi } from "@/lib/api";
-import { LANGUAGES, language, money, PROVIDERS } from "@/lib/format";
+import { LANGUAGES, language, forPrice, PROVIDERS } from "@/lib/format";
 
 type Estimate = { provider: ProviderId; status: string; cost_usd: number };
 
@@ -75,7 +75,7 @@ export default function TranscribePage() {
           )}
           {media && (
             <Button kind="primary" busy={busy} disabled={!estimate} onClick={start}>
-              {estimate && estimate.cost_usd > 0 ? `Transcribe for about ${money(estimate.cost_usd)}` : "Transcribe"}
+              {estimate && estimate.cost_usd > 0 ? `Transcribe ${forPrice(estimate.cost_usd)}` : "Transcribe"}
             </Button>
           )}
         </div>

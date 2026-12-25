@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DownloadMenu, JobList } from "@/components/jobs";
+import { DownloadMenu, JobList, useJob } from "@/components/jobs";
 import { MediaPicker } from "@/components/media-picker";
 import { PlayButton } from "@/components/player";
 import { attempt, Button, Field, PageTitle, Select } from "@/components/ui";
@@ -28,9 +28,7 @@ export default function EnhancePage() {
   const [on, setOn] = useState<Partial<Record<Switch, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
-  const { data: job } = useApi<Job>(jobId && `/jobs/${jobId}`, {
-    refreshInterval: (j) => (!j || j.status === "queued" || j.status === "running" ? 1000 : 0),
-  });
+  const job = useJob(jobId);
   const isolation = models?.packs.find((p) => p.purpose === "Voice isolation")?.installed;
   const nothing = noise === "off" && hum === "off" && loudness === "off" && !Object.values(on).some(Boolean);
 

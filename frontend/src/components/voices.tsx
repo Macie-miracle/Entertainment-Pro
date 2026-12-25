@@ -17,7 +17,7 @@ function accent(v: Voice): string {
 }
 
 /** Voices with filters. `onPick` turns each one into a choice. */
-export function VoiceBrowser({ lang, onPick, action }: { lang?: string; onPick: (v: Voice, lang: string) => void; action: string }) {
+export function VoiceBrowser({ lang, only, onPick, action }: { lang?: string; only?: (v: Voice) => boolean; onPick: (v: Voice, lang: string) => void; action: string }) {
   const { data, error } = useApi<VoiceList>("/voices", { revalidateOnFocus: false });
   const [q, setQ] = useState("");
   const [language_, setLanguage] = useState("");
@@ -26,14 +26,15 @@ export function VoiceBrowser({ lang, onPick, action }: { lang?: string; onPick: 
   if (!data) return <Loading error={error} />;
 
   const chosen = lang ?? language_;
-  const shown = data.voices.filter(
+  const voices = only ? data.voices.filter(only) : data.voices;
+  const shown = voices.filter(
     (v) =>
       (!chosen || v.languages.includes(chosen)) &&
       (!gender || v.gender === gender) &&
       (!starred || v.favorite) &&
       v.name.toLowerCase().includes(q.toLowerCase().trim()),
   );
-  const available = Object.keys(LANGUAGES).filter((l) => data.voices.some((v) => v.languages.includes(l)));
+  const available = Object.keys(LANGUAGES).filter((l) => voices.some((v) => v.languages.includes(l)));
 
   return (
     <div>
@@ -80,7 +81,7 @@ export function VoiceBrowser({ lang, onPick, action }: { lang?: string; onPick: 
             </IconButton>
             <div className="min-w-0 flex-1 basis-40">
               <p className="font-medium">
-                {v.name} {v.status === "experimental" && <Badge tone="warn">Experimental</Badge>}
+                {v.name} {v.custom && <Badge tone="accent">Yours</Badge>} {v.status === "experimental" && <Badge tone="warn">Experimental</Badge>}
               </p>
               <p className="text-muted text-sm">
                 {accent(v)}
@@ -105,11 +106,24 @@ export function VoiceBrowser({ lang, onPick, action }: { lang?: string; onPick: 
   );
 }
 
-export function VoiceDialog({ open, onClose, lang, onPick }: { open: boolean; onClose: () => void; lang: string; onPick: (v: Voice) => void }) {
+export function VoiceDialog({
+  open,
+  onClose,
+  lang,
+  only,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  lang?: string;
+  only?: (v: Voice) => boolean;
+  onPick: (v: Voice) => void;
+}) {
   return (
-    <Dialog title={`${language(lang)} voices`} open={open} onClose={onClose}>
+    <Dialog title={lang ? `${language(lang)} voices` : "Choose a voice"} open={open} onClose={onClose}>
       <VoiceBrowser
         lang={lang}
+        only={only}
         action="Choose"
         onPick={(v) => {
           onPick(v);

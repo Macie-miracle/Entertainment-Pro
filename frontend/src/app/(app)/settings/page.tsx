@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { attempt, Button, Dialog, Field, IconButton, Loading, PageTitle, Select } from "@/components/ui";
-import { api, refresh, type Rule, useApi, type User } from "@/lib/api";
+import { ApiError, api, refresh, type Rule, useApi, type User } from "@/lib/api";
 import { LANGUAGES, language } from "@/lib/format";
 
 /** A form that sends its fields, shows what went wrong, and clears itself if asked. */
@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const { data: user, error } = useApi<User>("/me");
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const [stuck, setStuck] = useState(false);
   if (!user) return <Loading error={error} />;
   const save = async (body: object) => {
     await api("/me", "PATCH", body);
@@ -86,12 +87,22 @@ export default function SettingsPage() {
           action="Delete everything"
           done="Your account is deleted."
           onSend={async (f) => {
-            await api("/me/delete", "POST", f);
+            try {
+              await api("/me/delete", "POST", { password: f.password, leave_provider_copies: f.leave === "on" });
+            } catch (e) {
+              setStuck(e instanceof ApiError && e.status === 409);
+              throw e;
+            }
             localStorage.removeItem("speech-draft");
             router.replace("/login");
           }}
         >
           <Field label="Your password">{(id) => <input id={id} name="password" type="password" className="input" required autoComplete="current-password" />}</Field>
+          {stuck && (
+            <label className="flex gap-3 text-sm">
+              <input type="checkbox" name="leave" className="mt-0.5 size-4 shrink-0" /> Delete my account anyway. I will delete the cloned voices at ElevenLabs myself.
+            </label>
+          )}
         </Form>
       </Dialog>
     </>

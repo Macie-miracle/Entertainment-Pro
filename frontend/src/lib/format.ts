@@ -20,8 +20,8 @@ export const LANGUAGES: Record<string, string> = {
 export const language = (code: string) => LANGUAGES[code] ?? code;
 
 export const PROVIDERS: Record<ProviderId, string> = { local: "On this server", azure: "Azure AI Speech", elevenlabs: "ElevenLabs" };
-export const KINDS: Record<string, string> = { tts: "Text to speech", stt: "Speech to text", enhance: "Audio clean-up" };
-export const SOURCES: Record<string, string> = { upload: "Uploaded", recording: "Recorded", tts: "Generated speech", enhance: "Cleaned up" };
+export const KINDS: Record<string, string> = { tts: "Text to speech", stt: "Speech to text", enhance: "Audio clean-up", clone: "Voice cloning", design: "Voice design", change: "Voice changer", listen: "Listening test" };
+export const SOURCES: Record<string, string> = { upload: "Uploaded", recording: "Recorded", tts: "Generated speech", enhance: "Cleaned up", change: "Changed voice", design: "Voice preview" };
 export const FORMATS = ["mp3", "wav", "aac", "flac", "ogg"] as const;
 
 export function clock(seconds: number): string {
@@ -38,6 +38,8 @@ export function bytes(n: number): string {
 }
 
 export const money = (n: number) => (n > 0 && n < 0.01 ? "less than $0.01" : `$${n.toFixed(2)}`);
+/** "for less than $0.01", "for about $0.25" */
+export const forPrice = (n: number) => (n < 0.01 ? `for ${money(n)}` : `for about ${money(n)}`);
 export const count = (n: number) => n.toLocaleString("en-US");
 /** "1 file", "2 files" */
 export const plural = (n: number, word: string) => `${count(n)} ${word}${n === 1 ? "" : "s"}`;

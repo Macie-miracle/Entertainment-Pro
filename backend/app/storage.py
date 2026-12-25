@@ -54,6 +54,10 @@ def delete_user_files(user_id: str) -> None:
     shutil.rmtree(get_settings().media_root / user_id, ignore_errors=True)
 
 
+def delete_listening(test_id: str) -> None:
+    shutil.rmtree(get_settings().listening_root / test_id, ignore_errors=True)
+
+
 def converted(asset: MediaAsset, fmt: str) -> Path:
     """The asset in another audio format, converted once and kept beside the original."""
     dest = path_for(asset.storage_key).parent / f"export.{fmt}"

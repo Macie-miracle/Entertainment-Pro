@@ -7,12 +7,14 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import ProviderCredential
+from ..languages import LANGUAGES
+from ..models import CustomVoice, ProviderCredential
 from ..security import decrypt
 from .azure import AzureEngine
 from .base import Engine, EngineError, Voice
+from .catalog import POCKET
 from .elevenlabs import ElevenLabsEngine
-from .local import LocalEngine
+from .local import LocalEngine, installed
 
 Preference = Literal["balanced", "cost", "privacy"]
 CLOUD: dict[str, type[AzureEngine] | type[ElevenLabsEngine]] = {
@@ -61,7 +63,27 @@ def list_voices(db: Session, user_id: str) -> tuple[list[Voice], dict[str, str]]
                     _voice_cache.clear()
                 _voice_cache[cache_key] = hit
         voices += hit[1]
-    return voices, errors
+    connected = {"local", *stamps}
+    mine = [
+        as_voice(v) for v in db.scalars(select(CustomVoice).where(
+            CustomVoice.user_id == user_id, CustomVoice.status == "ready", CustomVoice.provider.in_(connected)
+        ).order_by(CustomVoice.created_at.desc()))
+        if v.provider != "local" or installed(POCKET)
+    ]  # fmt: skip
+    # ElevenLabs also lists the voices designed here, including for a while after they are deleted.
+    known = set(db.scalars(select(CustomVoice.voice_key).where(CustomVoice.user_id == user_id)))
+    return mine + [v for v in voices if v.id not in known], errors
+
+
+def as_voice(v: CustomVoice) -> Voice:
+    local_clone = v.provider == "local"
+    return Voice(
+        id=v.voice_key or "", provider=v.provider, name=v.name, languages=("en",) if local_clone else tuple(LANGUAGES),
+        locale="en" if local_clone else "multilingual", gender=v.gender, custom=True,
+        # What the built-in cloning model gets right varies from speaker to speaker.
+        status="experimental" if local_clone else "supported",
+        license="Speaker's consent" if v.kind == "clone" else "ElevenLabs service terms",
+    )  # fmt: skip
 
 
 # Lower comes first. Cloud voices rank by what the user pays for them.
@@ -72,7 +94,11 @@ def rank_voices(
     voices: list[Voice], language: str, preference: Preference = "balanced", gender: str | None = None
 ) -> list[Voice]:
     """The best voice from each provider for a language, best first."""
-    fitting = [v for v in voices if language in v.languages and (preference != "privacy" or v.provider == "local")]
+    # A person's cloned voice is only ever used when someone chooses it.
+    fitting = [
+        v for v in voices
+        if language in v.languages and not v.custom and (preference != "privacy" or v.provider == "local")
+    ]  # fmt: skip
     if gender:
         fitting = [v for v in fitting if v.gender == gender] or fitting
 

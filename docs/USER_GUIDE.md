@@ -35,6 +35,28 @@ The original is never changed. **Reduce gently** keeps full quality and is safe 
 
 Pick the loudness for where it will be published: −14 for streaming and social media, −16 for podcasts, −23 for television.
 
+## Voice cloning
+
+Clone your own voice, or that of someone who is there and agrees.
+
+1. Enter the speaker's full name and choose where the voice is made. **On this server** is free, private and speaks only English. **ElevenLabs** speaks every language here, Khmer included, and receives the recordings.
+2. Record or upload about 30 seconds of only this person, in a quiet room.
+3. The speaker reads the statement on the screen aloud. It names them, you, and a code that is new each time.
+
+The voice is made only if the statement was read in full, the code is right, and the statement and the samples sound like the same person. If a check fails, the app says which one, and you can record again. A statement is valid for two hours.
+
+Afterwards the app compares the copy with the speaker. Copies made on the server often sound only roughly like the person.
+
+**Copy speaker's link** gives the speaker a page where they can withdraw without an account. When they do, or when you press **Withdraw consent**, the voice stops at once, even in the middle of a job, and its recordings are deleted. Audio you already made stays, so remove it yourself if they ask.
+
+## Voice design
+
+Needs ElevenLabs. Choose gender, age, accent and tone, or write your own description, and listen to the previews. Keep the one you like and it joins your voice library.
+
+## Voice changer
+
+**An effect** runs on the server and is free. The pitch slider keeps the speaker's character; the effects do not. **Another voice** needs ElevenLabs and keeps the words, timing and feeling of the recording. ElevenLabs does not say how well that works for Khmer, so try something short first.
+
 ## Khmer
 
 Khmer needs a cloud provider, because no openly licensed model we could check speaks it well enough. In the **Model center**, connect one:
@@ -42,7 +64,11 @@ Khmer needs a cloud provider, because no openly licensed model we could check sp
 - **Azure AI Speech:** create a Speech resource in the Azure portal, then copy a key and the region.
 - **ElevenLabs:** create an API key in your account settings.
 
-Listen to Khmer results before publishing. No native speaker has rated them for this app yet.
+**Numbers and abbreviations** are written out in Khmer words before the voice sees them, and the page shows the result. *25/12/2026* is read day first, *10.000៛* is ten thousand riel, and *KHQR* is spelled. If you want something else, add it under Settings, Pronunciation; your own rules come first.
+
+**Khmer listening test.** Native speakers can rate 50 fixed sentences for a voice. An administrator starts a test, everyone on the server can take part, and the voice is not named until you have rated all 50.
+
+Listen to Khmer results before publishing. No native speaker has rated any voice, or checked these sentences and readings, yet.
 
 ## Your limit
 

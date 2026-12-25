@@ -30,6 +30,12 @@ Browser ──> web (Next.js, port 3000) ──/api──> api (FastAPI) ──>
 
 **No OpenAI voices.** OpenAI shuts down its text-to-speech models on January 6, 2027.
 
+**Khmer is spelled out before it reaches a voice** (`services/khmer.py`). Engines guess differently at "25/12/2026", so the guess is taken away. `tests/test_khmer.py` is the fixed reading test.
+
+## Cloned voices
+
+A `custom_voices` row starts as a draft with a statement and a random code. The `clone` job (`run_clone`) checks, in this order: enough clean speech from one person, the words and the code in the statement, and that both recordings come from the same speaker. Only then does it make the voice. `is_usable` reads the row again before every piece of speech, which is why withdrawing also stops running jobs. `withdraw` turns the voice off first and then deletes the recordings and the provider's copy; if the provider cannot be reached, `external_id` stays set so it can be tried again. Cloned voices are never picked automatically.
+
 ## The router
 
 `rank_voices` and `rank_transcribers` in `engines/__init__.py` sort providers by the user's preference: tested before experimental, verified license before unverified, free before paid. If the first choice fails before saying anything, the next takes over, but only if it costs no more than the price the user approved. A voice someone picked by hand is never swapped.
@@ -56,6 +62,8 @@ Defined in `backend/app/models.py`. After a change, run `alembic revision --auto
 | `jobs` | Queue, progress, settings, result or error | deleted |
 | `transcripts` | Timed segments as JSON | deleted |
 | `pronunciation_rules`, `favorite_voices` | Personal voice settings | deleted |
+| `custom_voices` | Cloned and designed voices, the consent and its checks | deleted, with the recordings and the provider's copy |
+| `listening_tests`, `listening_ratings` | Khmer listening tests and what each person answered | deleted, with the audio |
 | `usage_events` | Characters, seconds and estimated cost for each finished piece | deleted |
 | `audit_logs` | Security events | kept, with only an account number |
 

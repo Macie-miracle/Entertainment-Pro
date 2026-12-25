@@ -1,5 +1,6 @@
 """ElevenLabs. https://elevenlabs.io/docs/api-reference/text-to-speech/convert"""
 
+import base64
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,9 @@ from .http import request
 _API = "https://api.elevenlabs.io"
 _TTS_MODEL = "eleven_v4"  # the first ElevenLabs model that lists Khmer
 _STT_MODEL = "scribe_v3"
+_DESIGN_MODEL = "eleven_ttv_v4"
+_CHANGER_MODEL = "eleven_voice_changer_v2"
+USD_PER_CHANGED_MINUTE = 0.12
 _SENTENCE_END = tuple(".!?។៕。！？؟।")
 
 
@@ -42,7 +46,7 @@ class ElevenLabsEngine:
                 self.name, "GET", f"{_API}/v2/voices", headers=self._headers, params=params, timeout=20
             ).json()
             for v in data["voices"]:
-                # Cloned voices stay out until this app can record the speaker's consent.
+                # Clones made elsewhere stay out: this app has no proof that their speakers agreed.
                 if v.get("category") not in ("premade", "generated"):
                     continue
                 gender = (v.get("labels") or {}).get("gender")
@@ -64,6 +68,48 @@ class ElevenLabsEngine:
         )  # fmt: skip
         if not r.content:
             raise EngineError(f"{voice.name} returned no audio for this text.")
+        return np.frombuffer(r.content[: len(r.content) // 2 * 2], dtype="<i2").astype(np.float32) / 32768
+
+    def clone(self, name: str, sample: Path, description: str) -> str:
+        """Make an instant clone and return its id."""
+        with sample.open("rb") as f:
+            data = request(
+                self.name, "POST", f"{_API}/v1/voices/add", headers=self._headers,
+                data={"name": name, "description": description}, files={"files": ("sample.mp3", f, "audio/mpeg")},
+            ).json()  # fmt: skip
+        if data.get("requires_verification"):
+            self.delete_voice(data["voice_id"])
+            raise EngineError("ElevenLabs wants to verify this voice itself, so it can't be cloned from here.")
+        return data["voice_id"]
+
+    def delete_voice(self, voice_id: str) -> None:
+        request(self.name, "DELETE", f"{_API}/v1/voices/{voice_id}", headers=self._headers, timeout=30, missing_ok=True)
+
+    def design(self, description: str, text: str) -> list[tuple[str, bytes]]:
+        """Previews of a new voice: an id for keeping each one, and its audio."""
+        data = request(
+            self.name, "POST", f"{_API}/v1/text-to-voice/design", headers=self._headers,
+            json={"voice_description": description, "text": text, "model_id": _DESIGN_MODEL},
+        ).json()  # fmt: skip
+        return [(p["generated_voice_id"], base64.b64decode(p["audio_base_64"])) for p in data.get("previews", [])]
+
+    def keep_design(self, name: str, description: str, generated_id: str) -> str:
+        return request(
+            self.name, "POST", f"{_API}/v1/text-to-voice", headers=self._headers, timeout=60,
+            json={"voice_name": name, "voice_description": description, "generated_voice_id": generated_id},
+        ).json()["voice_id"]  # fmt: skip
+
+    def change_voice(self, recording: Path, voice_id: str, *, accent: float, noise: bool) -> np.ndarray:
+        """The same performance in another voice: words, timing and feeling stay."""
+        with recording.open("rb") as f:
+            r = request(
+                self.name, "POST", f"{_API}/v1/voice-changer/{voice_id}", headers=self._headers,
+                params={"output_format": f"pcm_{SAMPLE_RATE}"}, files={"audio": ("audio.flac", f, "audio/flac")},
+                data={"model_id": _CHANGER_MODEL, "accent_strength": str(accent),
+                      "remove_background_noise": "true" if noise else "false"},
+            )  # fmt: skip
+        if not r.content:
+            raise EngineError("ElevenLabs returned no audio for this recording.")
         return np.frombuffer(r.content[: len(r.content) // 2 * 2], dtype="<i2").astype(np.float32) / 32768
 
     def transcribe(

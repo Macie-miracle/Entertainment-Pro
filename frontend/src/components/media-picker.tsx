@@ -63,12 +63,15 @@ export function MediaPicker({
   onChange,
   projectId,
   library = true,
+  recordOnly = false,
 }: {
   value: Media | null;
   onChange: (m: Media | null) => void;
   projectId?: string;
   /** Offer files that are already in the library. */
   library?: boolean;
+  /** Only a recording made right now will do. */
+  recordOnly?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -116,7 +119,7 @@ export function MediaPicker({
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        if (progress === null && recorder.seconds === null) send(e.dataTransfer.files[0], "upload");
+        if (progress === null && recorder.seconds === null && !recordOnly) send(e.dataTransfer.files[0], "upload");
       }}
     >
       <input
@@ -133,7 +136,7 @@ export function MediaPicker({
       {progress !== null ? (
         <div role="status" className="mx-auto max-w-xs">
           <p className="mb-3 font-medium">{progress < 1 ? "Uploading" : "Checking the file"}</p>
-          <progress className="accent-accent w-full" value={progress} aria-label="Upload progress" />
+          <progress className="w-full" value={progress} aria-label="Upload progress" />
         </div>
       ) : recorder.seconds !== null ? (
         <>
@@ -147,16 +150,22 @@ export function MediaPicker({
         </>
       ) : (
         <>
-          <p className="font-medium">Drop an audio or video file here</p>
-          <p className="text-muted mt-1 mb-4 text-sm">Up to 200 MB</p>
+          {!recordOnly && (
+            <>
+              <p className="font-medium">Drop an audio or video file here</p>
+              <p className="text-muted mt-1 mb-4 text-sm">Up to 200 MB</p>
+            </>
+          )}
           <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={() => input.current?.click()}>
-              <Upload className="size-4" aria-hidden /> Upload
-            </Button>
+            {!recordOnly && (
+              <Button onClick={() => input.current?.click()}>
+                <Upload className="size-4" aria-hidden /> Upload
+              </Button>
+            )}
             <Button onClick={recorder.start}>
               <Mic className="size-4" aria-hidden /> Record
             </Button>
-            {library && (
+            {library && !recordOnly && (
               <Button onClick={() => setBrowsing(true)}>
                 <FileAudio className="size-4" aria-hidden /> From library
               </Button>

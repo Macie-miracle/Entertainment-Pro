@@ -9,8 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from .. import storage
 from ..config import get_settings
 from ..deps import COOKIE, DB, WebUser, audit, client_ip
-from ..models import LoginSession, User, now
+from ..models import CustomVoice, ListeningTest, LoginSession, User, now
 from ..security import hash_password, hash_token, limiter, new_token, verify_password
+from ..services.voices import withdraw
 from .schemas import UserOut
 
 router = APIRouter(tags=["Account"])
@@ -41,6 +42,7 @@ class PasswordChange(BaseModel):
 
 class AccountDelete(BaseModel):
     password: str = Field(max_length=200)
+    leave_provider_copies: bool = Field(False, description="Go ahead although a provider still holds a cloned voice.")
 
 
 def _throttle(request: Request, email: str = "") -> None:
@@ -136,8 +138,20 @@ def delete_me(body: AccountDelete, request: Request, response: Response, user: W
     _throttle(request, user.email)
     if not verify_password(body.password, user.password_hash):
         raise HTTPException(400, "The password is wrong.")
+    # Copies of people's voices must not stay behind at a provider.
+    left = [
+        v.name for v in db.scalars(select(CustomVoice).where(CustomVoice.user_id == user.id)) if not withdraw(db, v)
+    ]
+    if left and not body.leave_provider_copies:
+        raise HTTPException(
+            409, f"ElevenLabs could not delete these voices yet: {', '.join(left)}. They are switched off here. Check the "
+            "connection in the Model center and try again.",
+        )  # fmt: skip
+    tests = list(db.scalars(select(ListeningTest.id).where(ListeningTest.user_id == user.id)))
     audit(db, request, "account.deleted", user.id)
     db.execute(delete(User).where(User.id == user.id))
     db.commit()
     storage.delete_user_files(user.id)
+    for t in tests:
+        storage.delete_listening(t)
     response.delete_cookie(COOKIE)

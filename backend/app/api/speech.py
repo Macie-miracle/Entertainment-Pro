@@ -18,10 +18,10 @@ from ..engines.local import installed
 from ..jobs import LimitError, enqueue
 from ..languages import LANGUAGES
 from ..models import FavoriteVoice, Job, MediaAsset, PronunciationRule, Transcript, now
-from ..services import transcript_export
+from ..services import khmer, transcript_export
 from ..services.enhance import EnhanceOptions
 from ..services.runners import stt_cost, tts_cost
-from ..services.script import apply_pronunciations, parse_turns, speakers_in
+from ..services.script import apply_pronunciations, map_spoken, parse_turns, speakers_in
 from .schemas import JobOut, Name, Out, SegmentIO, TranscriptOut, TranscriptSummary
 
 router = APIRouter()
@@ -51,6 +51,7 @@ class VoiceOut(Out):
     license: str
     styles: list[str]
     note: str
+    custom: bool
     favorite: bool = False
 
 
@@ -170,6 +171,7 @@ class Estimate(BaseModel):
     cost_usd: float
     voice: VoiceOut
     speakers: list[str] = Field(description="Names in square brackets found in the script.")
+    reading: str | None = Field(None, description="How numbers, dates and abbreviations will be said, in Khmer.")
 
 
 def _plan(body: SpeechPlan, user: CurrentUser, db: DB) -> tuple[str, dict[str, list[Voice]], float]:
@@ -200,6 +202,8 @@ def _plan(body: SpeechPlan, user: CurrentUser, db: DB) -> tuple[str, dict[str, l
         ).order_by(PronunciationRule.language)  # "*" sorts first, so a language's own rule replaces it
     )  # fmt: skip
     text = apply_pronunciations(body.text, [(t, r) for t, r in rules])
+    if body.language == "km":
+        text = map_spoken(text, [r for r in cast if r], khmer.spell_out)
     cost = 0.0
     turns = parse_turns(text, [r for r in cast if r])
     if not turns:
@@ -216,8 +220,9 @@ def _plan(body: SpeechPlan, user: CurrentUser, db: DB) -> tuple[str, dict[str, l
 def estimate_speech(body: SpeechPlan, user: CurrentUser, db: DB) -> Estimate:
     text, cast, cost = _plan(body, user, db)
     return Estimate(
-        characters=len(text), cost_usd=cost, voice=VoiceOut(**asdict(cast[""][0])), speakers=speakers_in(body.text)
-    )
+        characters=len(text), cost_usd=cost, voice=VoiceOut(**asdict(cast[""][0])), speakers=speakers_in(body.text),
+        reading=text if body.language == "km" and text != khmer.clean(body.text) else None,
+    )  # fmt: skip
 
 
 def _approve(cost: float, approved: float) -> None:
@@ -395,7 +400,7 @@ def create_enhancement(body: EnhanceIn, user: CurrentUser, db: DB) -> JobOut:
 
 @router.get("/jobs", tags=["Jobs"])
 def list_jobs(
-    user: CurrentUser, db: DB, type: Literal["tts", "stt", "enhance"] | None = None, active: bool = False,
+    user: CurrentUser, db: DB, type: Literal["tts", "stt", "enhance", "clone", "design", "change", "listen"] | None = None, active: bool = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[JobOut]:  # fmt: skip
     q = select(Job).where(Job.user_id == user.id).order_by(Job.created_at.desc()).limit(limit)

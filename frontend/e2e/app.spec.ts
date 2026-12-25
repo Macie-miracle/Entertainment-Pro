@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -102,6 +103,92 @@ test("a microphone recording can be cleaned up", async () => {
   await expect(table.getByRole("row", { name: /Loudness/ })).toContainText("LUFS");
 });
 
+/** Speech from a built-in voice, which stands in for a real person. */
+function speak(voice: string, text: string): string {
+  const file = test.info().outputPath(`${voice}-${text.length}.wav`);
+  const code = `import sys
+from pathlib import Path
+from app import audio
+from app.engines import local
+voice = next(v for v in local.voices() if v.name == sys.argv[1])
+audio.write_raw_wav(local.synthesize(sys.argv[2], voice, "en", None), 24000, Path(sys.argv[3]))`;
+  const backend = path.join(__dirname, "../../backend");
+  const env = { ...process.env, VE_MODELS_DIR: process.env.VE_MODELS_DIR ?? path.join(backend, "data/models") };
+  execFileSync(process.env.VE_PYTHON ?? path.join(backend, ".venv/bin/python"), ["-c", code, voice, text, file], { cwd: backend, env });
+  return file;
+}
+
+/** Makes the microphone hear a file, from the moment recording starts. */
+async function microphone(file: string) {
+  await page.evaluate(async (data) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      const source = context.createBufferSource();
+      source.buffer = await context.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
+      const out = context.createMediaStreamDestination();
+      source.connect(out);
+      source.start(context.currentTime + 0.3);
+      return out.stream;
+    };
+  }, readFileSync(file).toString("base64"));
+}
+
+test("a voice is cloned only after its speaker reads the statement", async () => {
+  test.setTimeout(240_000);
+  await page.getByRole("link", { name: "Voice cloning" }).click();
+  await page.getByLabel("Speaker's full name").fill("Bella Kim");
+  await page.getByLabel("Name for the voice").fill("Bella copy");
+  await page.getByRole("button", { name: "Get the consent statement" }).click();
+  const statement = await page.locator("blockquote").innerText();
+  expect(statement).toContain("Bella Kim");
+  const sample = "The quick brown fox walked slowly along the river while the morning sun was rising. Every day we learn something new about the people around us, and that makes life interesting. Later we sat down and talked.";
+  await page.locator("input[type=file]").first().setInputFiles(speak("Bella", sample));
+
+  const make = page.getByRole("button", { name: /Check consent/ });
+  const record = async (voice: string) => {
+    const file = speak(voice, statement);
+    await microphone(file);
+    await page.getByRole("button", { name: "Record" }).click();
+    await page.waitForTimeout((seconds(file) + 1) * 1000);
+    await page.getByRole("button", { name: "Stop and use" }).click();
+    await make.click();
+  };
+  await record("Michael");
+  await expect(page.getByText("don't sound like the same person")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Change file" }).last().click();
+  await record("Bella");
+  const row = page.getByRole("listitem").filter({ hasText: "Bella copy" });
+  await expect(row).toContainText("Bella Kim agreed", { timeout: 90_000 });
+
+  await row.getByRole("button", { name: "Copy speaker's link" }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  await row.getByRole("link", { name: "Use" }).click();
+  await page.getByLabel("Script").fill("This is a copy of my voice.");
+  await page.getByRole("button", { name: "Generate speech" }).click();
+  const speech = page.getByRole("listitem").filter({ hasText: "This is a copy" });
+  await expect(speech.getByRole("button", { name: /^Play/ })).toBeVisible({ timeout: 60_000 });
+
+  // The speaker has no account, and their decision takes effect at once.
+  const speaker = await (await page.context().browser()!.newContext()).newPage();
+  await speaker.goto(link);
+  expect((await new AxeBuilder({ page: speaker }).analyze()).violations).toEqual([]);
+  await speaker.getByRole("button", { name: "Withdraw consent" }).click();
+  await speaker.getByRole("dialog").getByRole("button", { name: "Withdraw consent" }).click();
+  await expect(speaker.getByText("The voice is switched off")).toBeVisible();
+  await speaker.context().close();
+  await page.getByRole("link", { name: "Voice cloning" }).click();
+  await expect(row).toContainText("Switched off");
+});
+
+test("a recording can be given an effect", async () => {
+  await page.getByRole("link", { name: "Voice changer" }).click();
+  await page.getByRole("button", { name: "From library" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Welcome to the studio/ }).click();
+  await page.getByLabel("Effect").selectOption("robot");
+  await page.getByRole("button", { name: "Change voice" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Welcome to the studio" }).getByRole("button", { name: /^Play/ })).toBeVisible({ timeout: 30_000 });
+});
+
 test("a large upload gets through", async () => {
   await page.getByRole("link", { name: "Media", exact: true }).click();
   const file = test.info().outputPath("long.wav");
@@ -147,12 +234,12 @@ for (const theme of ["light", "dark"]) {
   test(`every page is accessible in ${theme} mode`, async () => {
     await page.evaluate((t) => localStorage.setItem("theme", t), theme);
     const failures: string[] = [];
-    for (const path of ["/", "/speech", "/transcribe", "/enhance", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
-      await page.goto(path);
+    for (const url of ["/", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+      await page.goto(url);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.waitForLoadState("networkidle");
       const { violations } = await new AxeBuilder({ page }).analyze();
-      failures.push(...violations.map((v) => `${path} ${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`));
+      failures.push(...violations.map((v) => `${url} ${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`));
     }
     expect(failures).toEqual([]);
   });
@@ -161,11 +248,11 @@ for (const theme of ["light", "dark"]) {
 test("nothing overflows on a phone", async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   const wide: string[] = [];
-  for (const path of ["/", "/speech", "/transcribe", "/enhance", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
-    await page.goto(path);
+  for (const url of ["/", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+    await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
-    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(path);
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(url);
   }
   expect(wide).toEqual([]);
   await page.getByRole("button", { name: "Open menu" }).click();

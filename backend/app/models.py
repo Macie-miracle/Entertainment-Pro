@@ -96,7 +96,7 @@ class MediaAsset(Base):
     project_id: Mapped[str | None] = _project()
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[str] = mapped_column(String(16))  # audio | video
-    source: Mapped[str] = mapped_column(String(16))  # upload | recording | tts | enhance
+    source: Mapped[str] = mapped_column(String(16))  # upload | recording | tts | enhance | change | design
     storage_key: Mapped[str] = mapped_column(String(255), unique=True)
     format: Mapped[str] = mapped_column(String(16))
     size_bytes: Mapped[int] = mapped_column(Integer)
@@ -114,7 +114,7 @@ class Job(Base):
     id: Mapped[str] = _pk()
     user_id: Mapped[str] = _owner()
     project_id: Mapped[str | None] = _project()
-    type: Mapped[str] = mapped_column(String(16))  # tts | stt | enhance
+    type: Mapped[str] = mapped_column(String(16))  # tts | stt | enhance | clone | design | change | listen
     title: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(16), default="queued")
     stage: Mapped[str] = mapped_column(String(120), default="Waiting for a worker")
@@ -161,6 +161,56 @@ class PronunciationRule(Base):
     language: Mapped[str] = mapped_column(String(16))  # a language code, or "*" for every language
     term: Mapped[str] = mapped_column(String(120))
     replacement: Mapped[str] = mapped_column(String(240))
+
+
+class CustomVoice(Base):
+    """A cloned or designed voice. A clone only becomes ready once its speaker's recorded consent is verified."""
+
+    __tablename__ = "custom_voices"
+    id: Mapped[str] = _pk()
+    user_id: Mapped[str] = _owner()
+    kind: Mapped[str] = mapped_column(String(16))  # clone | design
+    provider: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), default="draft")  # draft | ready | withdrawn
+    voice_key: Mapped[str | None] = mapped_column(String(160), unique=True)  # the voice id used everywhere else
+    external_id: Mapped[str | None] = mapped_column(String(80))  # set while the provider still holds the voice
+    name: Mapped[str] = mapped_column(String(80))
+    gender: Mapped[str] = mapped_column(String(16), default="unspecified")
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    # Clones only
+    speaker_name: Mapped[str | None] = mapped_column(String(80))
+    statement: Mapped[str | None] = mapped_column(Text)
+    statement_language: Mapped[str | None] = mapped_column(String(16))
+    statement_code: Mapped[str | None] = mapped_column(String(8))
+    speaker_token: Mapped[str | None] = mapped_column(String(80), unique=True)  # lets the speaker withdraw
+    checks: Mapped[dict | None] = mapped_column(JSON)
+    consented_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class ListeningTest(Base):
+    """The fixed Khmer sentences in one voice, for native speakers to rate."""
+
+    __tablename__ = "listening_tests"
+    id: Mapped[str] = _pk()
+    user_id: Mapped[str] = _owner()
+    voice_id: Mapped[str] = mapped_column(String(160))
+    voice_name: Mapped[str] = mapped_column(String(120))
+    provider: Mapped[str] = mapped_column(String(32))
+    ready: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class ListeningRating(Base):
+    __tablename__ = "listening_ratings"
+    test_id: Mapped[str] = mapped_column(ForeignKey("listening_tests.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    sentence: Mapped[int] = mapped_column(Integer, primary_key=True)
+    read_correctly: Mapped[bool] = mapped_column()
+    naturalness: Mapped[int] = mapped_column(Integer)  # 1 to 5
+    native_speaker: Mapped[bool] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class UsageEvent(Base):

@@ -81,7 +81,18 @@ DENOISER = Pack(
     (),
     "yes",
 )
-PACKS = [KOKORO, *(v.pack for v in PIPER), WHISPER, VAD, DENOISER]
+POCKET = Pack(
+    "sherpa-onnx-pocket-tts-int8-2026-01-26", _TTS + "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2",
+    "f4da7c7bd465f7b91e89191487fe90504396a51d6f0bcf94d0787633e2657293", 94, "Voice cloning", "CC BY 4.0",
+    ("en",), "attribution",
+)  # fmt: skip
+SPEAKER = Pack(
+    "wespeaker_en_voxceleb_resnet34_LM.onnx",
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
+    "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b", 25, "Recognizing a speaker", "CC BY 4.0",
+    (), "attribution",
+)  # fmt: skip
+PACKS = [KOKORO, *(v.pack for v in PIPER), WHISPER, VAD, DENOISER, POCKET, SPEAKER]
 
 # Speaker order inside the Kokoro model file. First letter: language. Second letter: gender.
 KOKORO_SPEAKERS = (

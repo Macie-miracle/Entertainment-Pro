@@ -64,7 +64,7 @@ jobs:
         run: |
           printf 'POSTGRES_PASSWORD=ci\nVE_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" > .env
           docker compose up --build --detach
-          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://localhost:3000/api/health
+          curl --fail --retry 15 --retry-all-errors --retry-delay 2 http://localhost:3000/api/health
           curl --fail --output /dev/null http://localhost:3000/login
       - name: Generate speech in the containers
         run: |

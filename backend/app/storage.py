@@ -1,0 +1,65 @@
+"""Media files on local disk. Keys are generated here and never come from a user."""
+
+import shutil
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from . import audio
+from .config import get_settings
+from .models import MediaAsset, new_id
+
+
+def path_for(key: str) -> Path:
+    return get_settings().media_root / key
+
+
+def used_bytes(db: Session, user_id: str) -> int:
+    return db.scalar(select(func.coalesce(func.sum(MediaAsset.size_bytes), 0)).where(MediaAsset.user_id == user_id))
+
+
+def quota_bytes() -> int:
+    return get_settings().storage_quota_mb * 1024 * 1024
+
+
+def add_file(db: Session, tmp: Path, *, user_id: str, name: str, source: str, project_id: str | None = None,
+             ai_generated: bool = False, details: dict | None = None) -> MediaAsset:  # fmt: skip
+    """Move a finished file into the library. Raises AudioError when it isn't playable media."""
+    info = audio.probe(tmp)
+    if used_bytes(db, user_id) + tmp.stat().st_size > quota_bytes():
+        raise audio.AudioError("Your storage is full. Delete some files from the media library and try again.")
+    asset_id = new_id()
+    key = f"{user_id}/{asset_id}/original"
+    dest = path_for(key)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    size = tmp.stat().st_size
+    shutil.move(tmp, dest)
+    asset = MediaAsset(
+        id=asset_id, user_id=user_id, project_id=project_id, name=name[:255], kind=info.kind, source=source,
+        storage_key=key, format=info.format, size_bytes=size, duration_seconds=round(info.duration, 3),
+        sample_rate=info.sample_rate, channels=info.channels, ai_generated=ai_generated, details=details or {},
+    )  # fmt: skip
+    db.add(asset)
+    return asset
+
+
+def delete_files(asset: MediaAsset) -> None:
+    shutil.rmtree(path_for(asset.storage_key).parent, ignore_errors=True)
+
+
+def delete_user_files(user_id: str) -> None:
+    shutil.rmtree(get_settings().media_root / user_id, ignore_errors=True)
+
+
+def converted(asset: MediaAsset, fmt: str) -> Path:
+    """The asset in another audio format, converted once and kept beside the original."""
+    dest = path_for(asset.storage_key).parent / f"export.{fmt}"
+    if not dest.exists():
+        tmp = dest.with_name(f"{new_id()}.tmp.{fmt}")
+        try:
+            audio.convert(path_for(asset.storage_key), tmp, fmt, ai_generated=asset.ai_generated)
+            tmp.replace(dest)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return dest

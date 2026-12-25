@@ -25,7 +25,7 @@ services:
       interval: 5s
       retries: 20
 
-  # Runs once: prepares the database, then downloads any speech models that are missing (about 1 GB).
+  # Runs once: prepares the database, then downloads any speech models that are missing (about 1.1 GB).
   setup:
     <<: *backend
     restart: "no"

@@ -45,6 +45,15 @@ class Settings(BaseSettings):
         return self.data_dir / "media"
 
     @property
+    def voices_root(self) -> Path:
+        """Recordings that cloned voices are made from. Kept apart from media: nothing here can be downloaded."""
+        return self.data_dir / "voices"
+
+    @property
+    def listening_root(self) -> Path:
+        return self.data_dir / "listening"
+
+    @property
     def work_root(self) -> Path:
         return self.data_dir / "work"
 

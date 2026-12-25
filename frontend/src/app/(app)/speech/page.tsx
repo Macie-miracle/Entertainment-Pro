@@ -9,7 +9,7 @@ import { ProjectSelect } from "@/components/project-select";
 import { attempt, Button, Field, Loading, Notice, PageTitle, Select, Slider } from "@/components/ui";
 import { VoiceDialog } from "@/components/voices";
 import { ApiError, api, refresh, useApi, type Voice, type VoiceList } from "@/lib/api";
-import { count, FORMATS, LANGUAGES, money, PROVIDERS } from "@/lib/format";
+import { count, FORMATS, LANGUAGES, forPrice, PROVIDERS } from "@/lib/format";
 
 const LIMIT = 50_000;
 type Draft = {
@@ -29,7 +29,7 @@ type Draft = {
 const START: Draft = {
   text: "", language: "en", voice: "", cast: {}, preference: "balanced", gender: "", speed: 1, pitch: 0, pause: 0.25, style: "", format: "mp3", project: "",
 }; // prettier-ignore
-type Estimate = { characters: number; cost_usd: number; voice: Voice; speakers: string[] };
+type Estimate = { characters: number; cost_usd: number; voice: Voice; speakers: string[]; reading: string | null };
 
 export default function SpeechPage() {
   return (
@@ -143,7 +143,7 @@ function Speech() {
                 {count(draft.text.length)} of {count(LIMIT)} characters
               </p>
               <Button kind="primary" busy={busy} disabled={!estimate} onClick={generate} title="Ctrl Enter">
-                {estimate && estimate.cost_usd > 0 ? `Generate for about ${money(estimate.cost_usd)}` : "Generate speech"}
+                {estimate && estimate.cost_usd > 0 ? `Generate ${forPrice(estimate.cost_usd)}` : "Generate speech"}
               </Button>
             </div>
           </div>
@@ -158,6 +158,14 @@ function Speech() {
                 )}
               </Notice>
             </div>
+          )}
+          {estimate?.reading && (
+            <details className="panel mt-3 px-4 py-3" open>
+              <summary className="cursor-pointer text-sm font-medium">How numbers and abbreviations will be read</summary>
+              <p lang="km" className="mt-2 max-h-48 overflow-y-auto leading-relaxed whitespace-pre-wrap">
+                {estimate.reading}
+              </p>
+            </details>
           )}
           {speakers.length > 0 && (
             <section className="mt-6">

@@ -17,7 +17,7 @@ You need Python 3.12 or newer, Node.js 22 and FFmpeg.
 cd backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m app.cli download-models      # about 1 GB. Name some to get only those: download-models kokoro whisper silero
+python -m app.cli download-models      # about 1.1 GB. Name some to get only those: download-models kokoro whisper silero
 alembic upgrade head
 uvicorn app.main:app --reload          # terminal 1
 python -m app.worker                   # terminal 2
@@ -35,9 +35,9 @@ This uses SQLite and keeps everything in `backend/data`.
 
 | Command | What it covers | Time |
 |---|---|---|
-| `pytest -m "not models"` in `backend` | API, jobs, limits, permissions, file safety, provider requests | 20 s |
-| `pytest -m models` in `backend` | Speaks 8 languages with the real models and transcribes them back | 40 s |
-| `npm run test:e2e` in `frontend` | A whole session in a browser with the real models, accessibility in both themes, phone width | 70 s |
+| `pytest -m "not models"` in `backend` | API, jobs, limits, permissions, file safety, provider requests | 50 s |
+| `pytest -m models` in `backend` | Speaks 8 languages with the real models and transcribes them back, and clones a voice | 2 min |
+| `npm run test:e2e` in `frontend` | A whole session in a browser with the real models, accessibility in both themes, phone width | 3 min |
 
 Set `VE_TEST_DATABASE_URL` to run the backend tests on an **empty** PostgreSQL database. They delete everything in it.
 
@@ -71,7 +71,7 @@ Set these in `backend/.env` or the environment. With Docker, add new ones under 
 4. Set up the backups below.
 5. Read [what security does not cover yet](SECURITY.md#not-covered-yet).
 
-Only port 3000 needs to be reachable. **More speed:** start more workers with `docker compose up --detach --scale worker=3`; each needs about 1 GB of memory. The API and all workers must share the same data folder.
+Only port 3000 needs to be reachable. **More speed:** start more workers with `docker compose up --detach --scale worker=3`; each needs about 1.5 GB of memory. The API and all workers must share the same data folder.
 
 ## Backups
 

@@ -20,7 +20,7 @@ export default function UsagePage() {
             <strong>${spent.toFixed(2)}</strong> <span className="text-muted">of ${budget.toFixed(2)}</span>
           </p>
         </div>
-        <progress className="accent-accent mt-3 w-full" aria-label="Share of your monthly limit used" value={budget > 0 ? Math.min(1, spent / budget) : 0} />
+        <progress className="mt-3 w-full" aria-label="Share of your monthly limit used" value={budget > 0 ? Math.min(1, spent / budget) : 0} />
         <p className="text-muted mt-2 text-sm">
           New cloud jobs stop at the limit.{" "}
           <Link href="/settings#limit" className="text-accent font-medium underline">

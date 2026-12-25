@@ -68,6 +68,13 @@ def probe(path: Path) -> Probe:
     )
 
 
+def is_labelled_ai(path: Path) -> bool:
+    """True for files this app generated, also after they were downloaded and uploaded again."""
+    out = _run(["ffprobe", "-v", "error", *_SAFE_INPUT, "-show_entries", "format_tags:stream_tags", "-of", "json",
+                str(path)], 60)  # fmt: skip
+    return AI_DISCLOSURE in out.stdout.decode(errors="replace")
+
+
 def _decoded_duration(path: Path) -> float:
     out = _run(
         ["ffmpeg", "-v", "error", *_SAFE_INPUT, "-i", str(path), "-map", "0:a:0", "-f", "null",

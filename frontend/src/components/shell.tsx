@@ -5,6 +5,7 @@ import {
   Boxes,
   ChartNoAxesColumn,
   Code,
+  Ear,
   FileAudio,
   FileText,
   FolderOpen,
@@ -16,10 +17,13 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Repeat2,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
+  UserRoundCheck,
   WandSparkles,
   X,
 } from "lucide-react";
@@ -40,7 +44,17 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/speech", label: "Text to speech", icon: AudioLines },
       { href: "/transcribe", label: "Speech to text", icon: FileText },
+      { href: "/changer", label: "Voice changer", icon: Repeat2 },
       { href: "/enhance", label: "Audio clean-up", icon: WandSparkles },
+    ],
+  },
+  {
+    title: "Voices",
+    items: [
+      { href: "/voices", label: "Voice library", icon: MicVocal },
+      { href: "/cloning", label: "Voice cloning", icon: UserRoundCheck },
+      { href: "/design", label: "Voice design", icon: SlidersHorizontal },
+      { href: "/listening", label: "Khmer listening test", icon: Ear },
     ],
   },
   {
@@ -48,7 +62,6 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/projects", label: "Projects", icon: FolderOpen },
       { href: "/media", label: "Media", icon: FileAudio },
-      { href: "/voices", label: "Voices", icon: MicVocal },
     ],
   },
   {

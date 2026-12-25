@@ -29,6 +29,7 @@ class Voice:
     license: str
     styles: tuple[str, ...] = ()
     note: str = ""
+    custom: bool = False  # made in this app, so it only works while its record says it may be used
 
 
 @dataclass

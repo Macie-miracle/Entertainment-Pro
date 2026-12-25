@@ -85,3 +85,70 @@ def test_voice_isolation_brings_speech_back_out_of_noise(tmp_path):
     audio.write_raw_wav(noisy, 16_000, src)
     enhance(src, dest, "wav", EnhanceOptions(noise_reduction="voice"), False)
     assert audio.probe(dest).duration == pytest.approx(len(clean) / 16_000, abs=0.1)
+
+
+SAMPLE = (
+    "The quick brown fox walked slowly along the river while the morning sun was rising. Every day we learn something "
+    "new about the people around us, and that makes life interesting. Later we sat down and talked for a while."
+)
+
+
+def test_cloning_needs_the_speaker_and_then_works(client, tmp_path):
+    """Two built-in voices stand in for two people, so no real person's voice is needed."""
+    from app import audio
+    from app.engines import local
+    from app.engines.base import SAMPLE_RATE
+    from app.engines.local import reference_path, speaker_print
+
+    from .conftest import drain
+
+    voices = {v.name: v for v in local.voices() if v.languages == ("en",)}
+
+    def record(name, text):
+        f = tmp_path / "r.wav"
+        audio.write_raw_wav(local.synthesize(text, voices[name], "en", None), SAMPLE_RATE, f)
+        with f.open("rb") as h:
+            r = client.post("/api/v1/media", files={"file": ("r.wav", h)}, data={"source": "recording"})
+        return r.json()["id"]
+
+    body = {"name": "Bella's copy", "speaker_name": "Bella", "gender": "female"}
+    v = client.post("/api/v1/custom-voices/clones", json=body).json()
+
+    def verify(samples, consent):
+        r = client.post(
+            f"/api/v1/custom-voices/clones/{v['id']}/verify", json={"sample_ids": samples, "consent_id": consent}
+        )
+        assert r.status_code == 202, r.text
+        drain()
+        return client.get(f"/api/v1/jobs/{r.json()['id']}").json()
+
+    bella, michael = record("Bella", SAMPLE), record("Michael", SAMPLE)
+    says_yes = record("Bella", v["statement"])
+    assert "more than one voice" in verify([bella, michael], says_yes)["error"]
+    assert "same person" in verify([michael], says_yes)["error"]
+    assert "code was not heard" in verify([bella], record("Bella", "I agree to everything."))["error"]
+    done = verify([bella], says_yes)
+    assert done["status"] == "succeeded", done["error"]
+    print(done["result"])
+
+    key = client.get("/api/v1/custom-voices").json()[0]["voice_key"]
+    line = "This car was built for the long road home."
+    r = client.post("/api/v1/tts", json={"text": line, "language": "en", "voice_id": key, "format": "wav"})
+    drain()
+    media = client.get(f"/api/v1/jobs/{r.json()['id']}").json()["result"]["media_id"]
+    out = tmp_path / "out.wav"
+    out.write_bytes(client.get(f"/api/v1/media/{media}/download").content)
+    heard = " ".join(s.text for s in local.transcribe(out, "en", [], lambda *_: None).segments)
+    assert SequenceMatcher(None, normal(line), normal(heard)).ratio() > 0.8, heard
+    copy = speaker_print(audio.decode_mono(out, 16_000))
+
+    def alike(media_id):
+        (tmp_path / "m").write_bytes(client.get(f"/api/v1/media/{media_id}/download").content)
+        return float(copy @ speaker_print(audio.decode_mono(tmp_path / "m", 16_000)))
+
+    print(alike(bella), alike(michael))
+    assert alike(bella) > alike(michael) + 0.1
+    voice_id = key.split(":")[-1]
+    assert reference_path(voice_id).exists()
+    client.post(f"/api/v1/custom-voices/{voice_id}/withdraw")
+    assert not reference_path(voice_id).exists()

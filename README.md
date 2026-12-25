@@ -4,7 +4,7 @@ Turn scripts into speech, recordings into text, and rough audio into clean audio
 
 Speech runs on your own server with open models, for free. Connect an Azure AI Speech or ElevenLabs key to add Khmer and more voices.
 
-**Status:** Phase 01 (Foundation) and the Core Audio MVP of the master prompt, plus audio clean-up. Everything in the app works; nothing is a mock-up. What is not built yet is listed in the [roadmap](docs/ROADMAP.md).
+**Status:** Phase 01 (Foundation) and the Core Audio MVP of the master prompt, plus audio clean-up and most of Khmer and advanced voice. Everything in the app works; nothing is a mock-up, but the Azure and ElevenLabs parts have not been tried with a live account. What is not built yet is listed in the [roadmap](docs/ROADMAP.md).
 
 ## Start it
 
@@ -15,12 +15,16 @@ cp .env.example .env    # then fill in the two values
 docker compose up --build
 ```
 
-The first start downloads about 1 GB of speech models. Then open <http://localhost:3000> and create an account. To run it without Docker, see [Installing](docs/INSTALL.md).
+The first start downloads about 1.1 GB of speech models. Then open <http://localhost:3000> and create an account. To run it without Docker, see [Installing](docs/INSTALL.md).
 
 ## What it does
 
 - **Text to speech:** 11 languages out of the box (4 of them experimental), one voice or a whole cast, with speed, pitch, pauses and a pronunciation dictionary. MP3, WAV, AAC, FLAC and OGG.
 - **Speech to text:** audio, video or a microphone recording. Edit the transcript next to its audio, then export TXT, DOCX, SRT, VTT, CSV or JSON.
+- **Khmer reading:** numbers, dates, money, times and abbreviations are written out in Khmer words first, and shown before you pay.
+- **Voice cloning:** only after the speaker reads a consent statement aloud and passes three checks. English on your own server, every language with ElevenLabs. Speakers can withdraw at any time.
+- **Voice design and voice changer:** describe a new voice, or put a recording in another one (ElevenLabs). Effects such as robot or telephone run on your server.
+- **Khmer listening test:** native speakers rate 50 fixed sentences for any Khmer voice.
 - **Audio clean-up:** noise, hum, wind, clipping, sharp S sounds, silences and loudness, with measurements before and after.
 - **Projects, media library and voice library** with search (Ctrl K).
 - **Model center:** connect providers, and see which languages really work and how each model is licensed.

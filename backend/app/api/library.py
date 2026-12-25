@@ -104,7 +104,7 @@ class MediaUpdate(BaseModel):
 
 @router.get("/media", tags=["Media"])
 def list_media(
-    user: CurrentUser, db: DB, q: str = "", source: Literal["upload", "recording", "tts", "enhance"] | None = None,
+    user: CurrentUser, db: DB, q: str = "", source: Literal["upload", "recording", "tts", "enhance", "change", "design"] | None = None,
     project_id: str | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MediaPage:  # fmt: skip
     query = select(MediaAsset).where(MediaAsset.user_id == user.id)
@@ -173,7 +173,9 @@ def update_media(media_id: str, body: MediaUpdate, user: CurrentUser, db: DB) ->
 def delete_media(media_id: str, user: CurrentUser, db: DB) -> None:
     m = owned(db, MediaAsset, media_id, user)
     busy = db.scalars(select(Job).where(Job.user_id == user.id, Job.status.in_(("queued", "running"))))
-    if any(j.params.get("media_id") == m.id for j in busy):
+    if any(
+        m.id in (j.params.get("media_id"), j.params.get("consent_id"), *j.params.get("sample_ids", ())) for j in busy
+    ):
         raise HTTPException(409, "A job is using this file. Wait for it to finish or cancel it first.")
     db.delete(m)
     db.commit()

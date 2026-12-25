@@ -1,6 +1,7 @@
 """Turning a script into pieces an engine can read."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 # "[Sokha]: Hello" or "Sokha: Hello" at the start of a line. A bare "[laughs]" is ordinary text.
@@ -41,6 +42,17 @@ def parse_turns(text: str, cast: list[str]) -> list[Turn]:
         else:
             turns.append(Turn(None, line))
     return [Turn(t.speaker, t.text.strip()) for t in turns if t.text.strip()]
+
+
+def map_spoken(text: str, cast: list[str], change: Callable[[str], str]) -> str:
+    """Change what is said and leave the speakers' names alone, so they still match their voices."""
+    known = {name.casefold() for name in cast}
+    out = []
+    for line in text.split("\n"):
+        m = _SPEAKER.match(line)
+        named = m and (m.group(1) or m.group(2).strip().casefold() in known)
+        out.append(line[: m.start(3)] + change(m.group(3)) if named else change(line))
+    return "\n".join(out)
 
 
 def split_text(text: str, limit: int) -> list[str]:

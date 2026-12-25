@@ -84,6 +84,19 @@
   input[type="radio"] {
     accent-color: var(--accent);
   }
+  /* Chrome drops the accent color as soon as a progress bar gets a height. */
+  progress {
+    @apply bg-sunk h-1.5 appearance-none overflow-hidden rounded-full border-0;
+  }
+  progress::-webkit-progress-bar {
+    @apply bg-sunk;
+  }
+  progress::-webkit-progress-value {
+    background: var(--accent);
+  }
+  progress::-moz-progress-bar {
+    background: var(--accent);
+  }
   dialog {
     @apply bg-panel text-ink m-auto max-h-[85dvh] w-[min(40rem,calc(100vw-2rem))] rounded-xl p-0 shadow-2xl;
   }

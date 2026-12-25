@@ -71,7 +71,7 @@ export type Media = {
   project_id: string | null;
   name: string;
   kind: "audio" | "video";
-  source: "upload" | "recording" | "tts" | "enhance";
+  source: "upload" | "recording" | "tts" | "enhance" | "change" | "design";
   format: string;
   size_bytes: number;
   duration_seconds: number;
@@ -91,6 +91,8 @@ export type Voice = {
   license: string;
   styles: string[];
   note: string;
+  /** Cloned or designed in this app. */
+  custom: boolean;
   favorite: boolean;
 };
 export type VoiceList = { voices: Voice[]; provider_errors: Record<string, string> };
@@ -106,7 +108,7 @@ export type Measurements = {
 };
 export type Job = {
   id: string;
-  type: "tts" | "stt" | "enhance";
+  type: "tts" | "stt" | "enhance" | "clone" | "design" | "change" | "listen";
   title: string;
   status: "queued" | "running" | "succeeded" | "failed" | "canceled";
   stage: string;
@@ -119,9 +121,29 @@ export type Job = {
     voices?: { name: string; provider: ProviderId }[];
     before?: Measurements;
     after?: Measurements;
+    /** Media ids of voice design previews. */
+    previews?: string[];
   } | null;
   error: string | null;
   created_at: string;
+};
+export type CustomVoice = {
+  id: string;
+  kind: "clone" | "design";
+  provider: ProviderId;
+  status: "draft" | "ready" | "withdrawn";
+  voice_key: string | null;
+  name: string;
+  description: string;
+  speaker_name: string | null;
+  statement: string | null;
+  statement_language: string | null;
+  speaker_token: string | null;
+  checks: { samples_seconds: number; signal_to_noise_db: number | null; statement_match: number; speaker_match: number; similarity: number | null } | null;
+  created_at: string;
+  consented_at: string | null;
+  withdrawn_at: string | null;
+  provider_copy: boolean;
 };
 export type Segment = { start: number; end: number; text: string; speaker?: string | null };
 export type TranscriptSummary = { id: string; project_id: string | null; media_id: string | null; title: string; language: string; provider: ProviderId; duration_seconds: number; created_at: string };

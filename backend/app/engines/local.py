@@ -48,6 +48,30 @@ def isolate_voice(samples: np.ndarray) -> np.ndarray:
     return out
 
 
+def reference_path(voice_id: str) -> Path:
+    """The recording a cloned voice speaks from. Without it the voice can't be used at all."""
+    return get_settings().voices_root / voice_id / "reference.wav"
+
+
+_extractor = None
+
+
+def speaker_print(samples: np.ndarray) -> np.ndarray:
+    """What makes a voice recognizable, as a unit vector. Mono float32 at 16 kHz."""
+    global _extractor
+    if _extractor is None:
+        import sherpa_onnx as so
+
+        _extractor = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
+            model=str(pack_path(catalog.SPEAKER)), num_threads=get_settings().model_threads
+        ))  # fmt: skip
+    stream = _extractor.create_stream()
+    stream.accept_waveform(_VOICE_RATE, samples)
+    stream.input_finished()
+    v = np.array(_extractor.compute(stream), dtype=np.float32)
+    return v / max(float(np.linalg.norm(v)), 1e-9)
+
+
 class LocalEngine:
     id = "local"
     name = "On this server"
@@ -134,8 +158,36 @@ class LocalEngine:
             model=str(model), tokens=str(d / "tokens.txt"), data_dir=str(d / "espeak-ng-data")
         ))  # fmt: skip
 
+    def _pocket(self):
+        import sherpa_onnx as so
+
+        d = pack_path(catalog.POCKET)
+        return self._build(pocket=so.OfflineTtsPocketModelConfig(
+            lm_flow=str(d / "lm_flow.int8.onnx"), lm_main=str(d / "lm_main.int8.onnx"), encoder=str(d / "encoder.onnx"),
+            decoder=str(d / "decoder.int8.onnx"), text_conditioner=str(d / "text_conditioner.onnx"),
+            vocab_json=str(d / "vocab.json"), token_scores_json=str(d / "token_scores.json"),
+        ))  # fmt: skip
+
+    def _speak_as(self, text: str, name: str) -> np.ndarray:
+        import sherpa_onnx as so
+
+        reference = reference_path(name)
+        if not reference.exists():
+            raise EngineError("This cloned voice is no longer available.")
+        tts = self._load("pocket", self._pocket)
+        config = so.GenerationConfig()
+        config.reference_audio = audio.decode_mono(reference, SAMPLE_RATE)
+        config.reference_sample_rate = SAMPLE_RATE
+        out = tts.generate(text, config)
+        samples = np.array(out.samples, dtype=np.float32)
+        if samples.size == 0:
+            raise EngineError(f"The cloned voice could not read this text: “{text[:60]}”.")
+        return audio.resample(samples, out.sample_rate, SAMPLE_RATE)
+
     def synthesize(self, text: str, voice: Voice, language: str, style: str | None) -> np.ndarray:
         _, family, name = voice.id.split(":", 2)
+        if family == "clone":
+            return self._speak_as(text, name)
         if family == "kokoro":
             tts = self._load(f"kokoro-{name[0]}", lambda: self._kokoro(name[0]))
             speaker = catalog.KOKORO_SPEAKERS.index(name)
@@ -163,7 +215,7 @@ class LocalEngine:
             )  # fmt: skip
         return self._recognizer
 
-    def _speech_regions(self, samples: np.ndarray) -> list[tuple[int, np.ndarray]]:
+    def speech_regions(self, samples: np.ndarray) -> list[tuple[int, np.ndarray]]:
         import sherpa_onnx as so
 
         config = so.VadModelConfig()
@@ -202,7 +254,7 @@ class LocalEngine:
     ) -> Transcription:
         on_progress(0.02, "Finding speech")
         samples = audio.decode_mono(path, _STT_RATE)
-        regions = self._speech_regions(samples)
+        regions = self.speech_regions(samples)
         if not regions:
             raise EngineError("No speech was found in this file.")
         if language is None:

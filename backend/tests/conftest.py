@@ -47,7 +47,8 @@ def clean(_environment):
         for table in reversed(Base.metadata.sorted_tables):
             s.execute(table.delete())
         s.commit()
-    for d in (get_settings().media_root, get_settings().work_root):
+    s = get_settings()
+    for d in (s.media_root, s.work_root, s.voices_root, s.listening_root):
         shutil.rmtree(d, ignore_errors=True)
 
 

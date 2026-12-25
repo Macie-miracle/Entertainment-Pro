@@ -2,16 +2,24 @@
 
 import hashlib
 import re
+import shutil
 
 import numpy as np
+from sqlalchemy import update
 
 from .. import audio, storage
-from ..engines import CLOUD, local, user_engines
+from ..config import get_settings
+from ..engines import CLOUD, as_voice, local, user_engines
 from ..engines.base import SAMPLE_RATE, Engine, EngineError, Voice
+from ..engines.elevenlabs import USD_PER_CHANGED_MINUTE
 from ..jobs import JobContext
-from ..models import MediaAsset, Project, Transcript, now
+from ..models import CustomVoice, ListeningTest, MediaAsset, Project, Transcript, User, now
+from . import voicefx, voices
 from .enhance import EnhanceOptions, enhance, measure
+from .khmer import spell_out
+from .khmer_test_set import SENTENCES
 from .script import parse_turns, split_text
+from .voices import is_usable
 
 # Local models sound best on short passages; cloud ones on longer ones, and each call has overhead.
 CHUNK_CHARS = {"local": 300, "azure": 2500, "elevenlabs": 2500}
@@ -97,6 +105,8 @@ def run_tts(ctx: JobContext) -> dict:
 
 
 def _speak(ctx: JobContext, engine: Engine, voice: Voice, text: str, language: str, style: str | None) -> np.ndarray:
+    if not is_usable(ctx.db, voice):
+        raise EngineError(f"{voice.name} can no longer be used: the voice was deleted or its consent was withdrawn.")
     # Finished pieces are kept until the job ends, so a retry never pays for the same text twice.
     digest = hashlib.sha256("\0".join((voice.id, language, style or "", text)).encode()).hexdigest()[:32]
     cache = ctx.workdir / f"{digest}.npy"
@@ -172,4 +182,268 @@ def run_enhance(ctx: JobContext) -> dict:
     return {"media_id": out.id, "before": before.model_dump(), "after": after.model_dump()}
 
 
-RUNNERS = {"tts": run_tts, "stt": run_stt, "enhance": run_enhance}
+# -- cloned and designed voices, voice changer, listening test -------------------------------------------------
+
+SAMPLE_LINE = {
+    "en": "Thank you for listening. This is how my new voice sounds when it reads a sentence.",
+    "km": "សូមអរគុណសម្រាប់ការស្តាប់។ នេះជាសំឡេងថ្មីរបស់ខ្ញុំ នៅពេលអានប្រយោគមួយ។",
+}
+DESIGN_PREVIEWS = 3
+# ElevenLabs takes a limited length for each call, so long recordings are cut at their quietest moments.
+_CHANGE_SECONDS = 270
+
+
+def clone_cost(provider: str, transcriber: str, statement_seconds: float, language: str) -> float:
+    return round(stt_cost(transcriber, statement_seconds) + tts_cost(provider, len(SAMPLE_LINE[language])), 6)
+
+
+def design_cost(text: str) -> float:
+    """ElevenLabs doesn't publish a price for this, so it is counted as speaking the text once for each preview."""
+    return round(tts_cost("elevenlabs", len(text)) * DESIGN_PREVIEWS, 6)
+
+
+def change_cost(seconds: float) -> float:
+    return round(seconds / 60 * USD_PER_CHANGED_MINUTE, 6)
+
+
+def run_clone(ctx: JobContext) -> dict:
+    """params: voice_id, sample_ids, consent_id, transcriber
+
+    Nothing is cloned until the speaker's statement has passed every check."""
+    p = ctx.job.params
+    v = ctx.db.get(CustomVoice, p["voice_id"])
+    if v is not None and v.status == "ready":  # a worker stopped after the voice was made
+        return {"voice_id": v.id, **v.checks}
+    if v is None or v.status != "draft":
+        raise EngineError("This voice was deleted.")
+    owner = ctx.db.get(User, v.user_id).name
+    language = v.statement_language
+    engines = user_engines(ctx.db, v.user_id)
+    if v.provider not in engines or p["transcriber"] not in engines:
+        raise EngineError("The chosen provider is no longer connected.")
+
+    def file(media_id: str):
+        asset = ctx.db.get(MediaAsset, media_id)
+        if asset is None or asset.user_id != v.user_id:
+            raise EngineError("One of the recordings was deleted.")
+        return asset, storage.path_for(asset.storage_key)
+
+    ctx.progress(0.05, "Checking the samples")
+    with ctx.heartbeat():
+        speech = voices.speech_only([file(i)[1] for i in p["sample_ids"]])
+        seconds = len(speech) / voices.RATE
+        if seconds < voices.MIN_SPEECH_SECONDS:
+            raise EngineError(f"The samples hold only {seconds:.0f} seconds of speech. Record at least "
+                              f"{voices.MIN_SPEECH_SECONDS}, better 30.")  # fmt: skip
+        samples_wav = ctx.workdir / "speech.wav"
+        audio.write_raw_wav(speech, voices.RATE, samples_wav)
+        quality = measure(samples_wav)
+        if quality.clipped_samples > 1000:
+            raise EngineError("The samples are distorted because they were recorded too loud. Record them again.")
+        speaker = voices.one_speaker(speech[: 60 * voices.RATE])
+
+    ctx.progress(0.25, "Listening to the statement")
+    asset, path = file(p["consent_id"])
+    engine = engines[p["transcriber"]]
+    heard_file = ctx.workdir / "heard.txt"
+    if not heard_file.exists():
+        src = ctx.workdir / "statement"
+        if not src.exists():
+            src.symlink_to(path.resolve())
+        with ctx.heartbeat():
+            heard = " ".join(s.text for s in engine.transcribe(src, language, [], lambda *_: None).segments)
+        ctx.usage(engine.id, audio_seconds=asset.duration_seconds, cost=stt_cost(engine.id, asset.duration_seconds))
+        heard_file.write_text(heard)
+    match = voices.check_statement(v, owner, heard_file.read_text())
+    ctx.progress(0.45, "Comparing the voices")
+    with ctx.heartbeat():
+        same = float(speaker @ voices.speaker_print(voices.speech_only([path])))
+    if same < voices.SAME_SPEAKER:
+        raise EngineError("The statement and the samples don't sound like the same person. Only the speaker can agree.")
+
+    ctx.progress(0.55, "Making the voice")
+    folder = get_settings().voices_root / v.id
+    folder.mkdir(parents=True, exist_ok=True)
+    external = None
+    if v.provider == "local":
+        # Cut from the original at full quality. The model works best with about 20 seconds.
+        _reference(p["sample_ids"], file, folder / "reference.wav")
+        key = f"local:clone:{v.id}"
+    else:
+        upload = ctx.workdir / "upload.mp3"
+        _reference(p["sample_ids"], file, ctx.workdir / "upload.wav", 120)
+        audio.convert(ctx.workdir / "upload.wav", upload, "mp3")
+        with ctx.heartbeat():
+            external = engines[v.provider].clone(v.name, upload, "Made in Vocal Expert AI with the speaker's consent")
+        key = f"{v.provider}:{external}"
+    checks = {"samples_seconds": round(seconds, 1), "signal_to_noise_db": quality.signal_to_noise_db,
+              "statement_match": match, "speaker_match": round(same, 2), "similarity": None}  # fmt: skip
+    # The voice may have been deleted while this ran, and then it must not come back.
+    ready = ctx.db.execute(
+        update(CustomVoice).where(CustomVoice.id == v.id, CustomVoice.status == "draft")
+        .values(status="ready", voice_key=key, external_id=external, consented_at=now(), checks=checks)
+        .execution_options(synchronize_session=False)
+    )  # fmt: skip
+    ctx.db.commit()
+    if ready.rowcount == 0:
+        shutil.rmtree(folder, ignore_errors=True)
+        if external:
+            engines[v.provider].delete_voice(external)
+        raise EngineError("This voice was deleted.")
+    ctx.db.refresh(v)
+
+    ctx.progress(0.75, "Comparing the copy with the speaker")
+    result = {"voice_id": v.id, **checks}
+    try:
+        line = _speak(ctx, engines[v.provider], as_voice(v), SAMPLE_LINE[language], language, None)
+        with ctx.heartbeat():
+            copy = voices.speaker_print(audio.resample(line, SAMPLE_RATE, voices.RATE))
+        result["similarity"] = round(float(speaker @ copy), 2)
+        ctx.db.execute(
+            update(CustomVoice).where(CustomVoice.id == v.id)
+            .values(checks=checks | {"similarity": result["similarity"]})
+        )  # fmt: skip
+        ctx.db.commit()
+    except EngineError:
+        pass  # the voice itself is fine, only this measurement is missing
+    return result
+
+
+def _reference(ids: list[str], file, dest, limit: float = 20) -> None:
+    parts, room = [], int(limit * SAMPLE_RATE)
+    for i in ids:
+        path = file(i)[1]
+        full = audio.decode_mono(path, SAMPLE_RATE)
+        for start, region in local.speech_regions(audio.decode_mono(path, voices.RATE)):
+            ratio = SAMPLE_RATE / voices.RATE
+            piece = full[int(start * ratio) : int((start + len(region)) * ratio)][:room]
+            parts += [piece, np.zeros(SAMPLE_RATE // 5, np.float32)]
+            room -= len(piece)
+            if room <= 0:
+                break
+        if room <= 0:
+            break
+    speech = np.concatenate(parts)
+    audio.write_raw_wav(speech * (0.8 / max(float(np.abs(speech).max()), 1e-6)), SAMPLE_RATE, dest)
+
+
+def run_design(ctx: JobContext) -> dict:
+    """params: description, text, title"""
+    p = ctx.job.params
+    ctx.progress(0.1, "Designing the voice")
+    engine = user_engines(ctx.db, ctx.job.user_id).get("elevenlabs")
+    if engine is None:
+        raise EngineError("ElevenLabs is no longer connected.")
+    with ctx.heartbeat():
+        previews = engine.design(p["description"], p["text"])
+    if not previews:
+        raise EngineError("ElevenLabs returned no previews. Try a different description.")
+    ctx.usage("elevenlabs", characters=len(p["text"]) * len(previews),
+              cost=round(tts_cost("elevenlabs", len(p["text"])) * len(previews), 6))  # fmt: skip
+    ids = []
+    for n, (generated_id, data) in enumerate(previews, 1):
+        tmp = ctx.workdir / f"preview-{n}.mp3"
+        audio.write_samples(audio.decode_bytes(data, SAMPLE_RATE), SAMPLE_RATE, tmp, "mp3")
+        asset = storage.add_file(
+            ctx.db, tmp, user_id=ctx.job.user_id, name=f"{_filename(p['title'])}, preview {n}.mp3", source="design",
+            ai_generated=True, details={"generated_voice_id": generated_id, "description": p["description"]},
+        )  # fmt: skip
+        ids.append(asset.id)
+    ctx.db.commit()
+    return {"previews": ids}
+
+
+def _pieces(samples: np.ndarray, rate: int) -> list[np.ndarray]:
+    """Cut a long recording at the quietest moment in the last 30 seconds of each piece."""
+    limit, look, frame = _CHANGE_SECONDS * rate, 30 * rate, rate // 20
+    out = []
+    while len(samples) > limit:
+        window = samples[limit - look : limit]
+        level = np.abs(window[: len(window) // frame * frame]).reshape(-1, frame).mean(axis=1)
+        cut = limit - look + int(level.argmin()) * frame + frame // 2
+        out.append(samples[:cut])
+        samples = samples[cut:]
+    return [*out, samples]
+
+
+def run_change(ctx: JobContext) -> dict:
+    """params: media_id, format, and either voice, accent, remove_noise or effect, pitch"""
+    p = ctx.job.params
+    ctx.progress(0.02, "Opening the file")
+    asset = _source(ctx)
+    src = storage.path_for(asset.storage_key)
+    tmp = ctx.workdir / f"out.{p['format']}"
+    details: dict = {"original_id": asset.id}
+    if voice_data := p.get("voice"):
+        voice = Voice(**voice_data)
+        engine = user_engines(ctx.db, ctx.job.user_id).get("elevenlabs")
+        if engine is None:
+            raise EngineError("ElevenLabs is no longer connected.")
+        rate = 44_100
+        with ctx.heartbeat():
+            pieces = _pieces(audio.decode_mono(src, rate), rate)
+        done = []
+        for n, piece in enumerate(pieces, 1):
+            ctx.progress(0.05 + 0.85 * (n - 1) / len(pieces), f"Changing part {n} of {len(pieces)}")
+            cache = ctx.workdir / f"part-{n}.npy"
+            if not cache.exists():
+                if not is_usable(ctx.db, voice):
+                    raise EngineError(f"{voice.name} can no longer be used.")
+                raw, flac = ctx.workdir / "piece.wav", ctx.workdir / "piece.flac"
+                audio.write_raw_wav(piece, rate, raw)
+                audio.convert(raw, flac, "flac")
+                with ctx.heartbeat():
+                    changed = engine.change_voice(
+                        flac, voice.id.split(":", 1)[1], accent=p["accent"], noise=p["remove_noise"]
+                    )
+                seconds = len(piece) / rate
+                ctx.usage("elevenlabs", audio_seconds=round(seconds, 3), cost=change_cost(seconds))
+                part = cache.with_suffix(".tmp.npy")
+                np.save(part, changed)
+                part.replace(cache)
+            done.append(np.load(cache))
+        audio.write_samples(np.concatenate(done), SAMPLE_RATE, tmp, p["format"])
+        label = voice.name
+        details["voices"] = [{"id": voice.id, "name": voice.name, "provider": voice.provider, "license": voice.license}]
+    else:
+        ctx.progress(0.2, "Changing the voice")
+        with ctx.heartbeat():
+            audio.convert(src, tmp, p["format"], filters=voicefx.build_filters(p["effect"], p["pitch"]),
+                          sample_rate=48_000, ai_generated=asset.ai_generated)  # fmt: skip
+        ctx.usage("local", audio_seconds=asset.duration_seconds)
+        label = p["effect"] or f"{p['pitch']:+g} semitones"
+        details |= {"effect": p["effect"], "pitch": p["pitch"]}
+    ctx.progress(0.94, "Saving the audio")
+    out = storage.add_file(
+        ctx.db, tmp, user_id=ctx.job.user_id, name=f"{_filename(asset.name.rsplit('.', 1)[0])} ({label}).{p['format']}",
+        source="change", project_id=_own_project(ctx), ai_generated=asset.ai_generated or bool(p.get("voice")),
+        details=details,
+    )  # fmt: skip
+    ctx.db.commit()
+    return {"media_id": out.id, "duration_seconds": out.duration_seconds}
+
+
+def run_listen(ctx: JobContext) -> dict:
+    """params: test_id, voice"""
+    p = ctx.job.params
+    voice = Voice(**p["voice"])
+    test = ctx.db.get(ListeningTest, p["test_id"])
+    engine = user_engines(ctx.db, ctx.job.user_id).get(voice.provider)
+    if test is None or engine is None:
+        raise EngineError("The test was deleted or its provider is no longer connected.")
+    folder = get_settings().listening_root / test.id
+    for n, sentence in enumerate(SENTENCES):
+        ctx.progress(0.02 + 0.95 * n / len(SENTENCES), f"Speaking sentence {n + 1} of {len(SENTENCES)}")
+        dest = folder / f"{n}.mp3"
+        if not dest.exists():
+            samples = _speak(ctx, engine, voice, spell_out(sentence.text), "km", None)
+            tmp = folder / f"{n}.tmp.mp3"
+            audio.write_samples(samples, SAMPLE_RATE, tmp, "mp3")
+            tmp.replace(dest)
+    test.ready = True
+    ctx.db.commit()
+    return {"test_id": test.id}
+
+
+RUNNERS = {"tts": run_tts, "stt": run_stt, "enhance": run_enhance, "clone": run_clone, "design": run_design,
+           "change": run_change, "listen": run_listen}  # fmt: skip

@@ -6,9 +6,26 @@ import { useEffect, useRef } from "react";
 import { api, downloadUrl, type Job, refresh, useApi } from "@/lib/api";
 import { FORMATS, KINDS, language, when } from "@/lib/format";
 import { PlayButton } from "./player";
-import { attempt, Badge, Button, buttonClass, Loading } from "./ui";
+import { attempt, Badge, Button, buttonClass, Loading, Notice } from "./ui";
 
 const isActive = (j: Job) => j.status === "queued" || j.status === "running";
+
+/** One job, checked every second until it ends. */
+export function useJob(id: string | null) {
+  const { data } = useApi<Job>(id && `/jobs/${id}`, { refreshInterval: (j) => (!j || isActive(j) ? 1000 : 0) });
+  return data;
+}
+
+export function JobProgress({ job }: { job: Job | undefined }) {
+  if (job?.status === "failed") return <Notice tone="bad">{job.error}</Notice>;
+  if (job && !isActive(job)) return null;
+  return (
+    <div role="status">
+      <progress className="h-1.5 w-full max-w-sm" value={job?.status === "running" ? job.progress : 0} aria-label="Progress" />
+      <p className="text-muted text-sm">{job?.stage ?? "Starting"}</p>
+    </div>
+  );
+}
 
 /** Recent jobs of one type, or all of them. Checks for progress only while something is running. */
 export function JobList({ type, limit = 8, empty }: { type?: Job["type"]; limit?: number; empty: string }) {
@@ -52,7 +69,7 @@ function JobRow({ job, showKind }: { job: Job; showKind: boolean }) {
         <p className="truncate font-medium">{job.title}</p>
         {isActive(job) ? (
           <div className="mt-1.5" role="status">
-            <progress className="accent-accent h-1.5 w-full max-w-sm" value={job.status === "running" ? job.progress : 0} aria-label="Progress" />
+            <progress className="h-1.5 w-full max-w-sm" value={job.status === "running" ? job.progress : 0} aria-label="Progress" />
             <p className="text-muted text-sm">{job.stage}</p>
           </div>
         ) : job.status === "failed" ? (

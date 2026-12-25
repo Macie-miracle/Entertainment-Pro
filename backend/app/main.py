@@ -5,16 +5,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from .api import auth, library, platform, speech
+from .api import auth, library, platform, speech, voices
 from .deps import DB
 
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(
     title="Vocal Expert AI",
-    version="0.1.0",
+    version="0.2.0",
     description=(
-        "Text-to-speech, speech-to-text and audio enhancement. Create a key under Developer API and send it as "
+        "Text-to-speech, speech-to-text, voices and audio enhancement. Create a key under Developer API and send it as "
         "`Authorization: Bearer ve_...`. Generation runs as a job: start one, then poll `/api/v1/jobs/{id}`."
     ),
     docs_url="/api/docs",
@@ -22,7 +22,7 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 v1 = APIRouter(prefix="/api/v1")
-for module in (auth, library, speech, platform):
+for module in (auth, library, speech, voices, platform):
     v1.include_router(module.router)
 app.include_router(v1)
 

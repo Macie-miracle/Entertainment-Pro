@@ -19,7 +19,7 @@ The first start downloads about 1 GB of speech models. Then open <http://localho
 
 ## What it does
 
-- **Text to speech:** 10 languages out of the box, one voice or a whole cast, with speed, pitch, pauses and a pronunciation dictionary. MP3, WAV, AAC, FLAC and OGG.
+- **Text to speech:** 11 languages out of the box (4 of them experimental), one voice or a whole cast, with speed, pitch, pauses and a pronunciation dictionary. MP3, WAV, AAC, FLAC and OGG.
 - **Speech to text:** audio, video or a microphone recording. Edit the transcript next to its audio, then export TXT, DOCX, SRT, VTT, CSV or JSON.
 - **Audio clean-up:** noise, hum, wind, clipping, sharp S sounds, silences and loudness, with measurements before and after.
 - **Projects, media library and voice library** with search (Ctrl K).

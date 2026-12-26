@@ -10,6 +10,7 @@ import {
   FileText,
   FolderOpen,
   House,
+  Languages,
   LogOut,
   type LucideIcon,
   Menu,
@@ -42,6 +43,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Create",
     items: [
+      { href: "/languages", label: "Languages", icon: Languages },
       { href: "/speech", label: "Text to speech", icon: AudioLines },
       { href: "/transcribe", label: "Speech to text", icon: FileText },
       { href: "/changer", label: "Voice changer", icon: Repeat2 },
@@ -113,6 +115,20 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (signedOut) router.replace("/login");
   }, [signedOut, router]);
+  const path = usePathname();
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (user) localStorage.setItem("last-name", user.name);
+    setName(localStorage.getItem("last-name"));
+  }, [user]);
+  // The Khmer tools run on this device, so they stay open to someone who was signed in when the server can't be reached.
+  const away = error && (error.status === 0 || error.status >= 500) && path === "/languages" && name !== null;
+  if (!user && away)
+    return (
+      <PlayerProvider>
+        <Frame user={{ id: "", email: "", name, role: "user", is_active: true, cloud_budget_usd: 0, created_at: "" }}>{children}</Frame>
+      </PlayerProvider>
+    );
   if (!user) return <main className="p-8">{signedOut ? null : <Loading error={error} />}</main>;
   return (
     <PlayerProvider>
@@ -148,6 +164,7 @@ function Frame({ user, children }: { user: User; children: ReactNode }) {
     attempt(async () => {
       await api("/auth/logout", "POST");
       player.close();
+      localStorage.removeItem("last-name");
       router.replace("/login");
       // Forget everything that was loaded, so the next person never sees it.
       await mutate(() => true, undefined, { revalidate: false });

@@ -37,7 +37,8 @@ This uses SQLite and keeps everything in `backend/data`.
 |---|---|---|
 | `pytest -m "not models"` in `backend` | API, jobs, limits, permissions, file safety, provider requests | 50 s |
 | `pytest -m models` in `backend` | Speaks 8 languages with the real models and transcribes them back, and clones a voice | 2 min |
-| `npm run test:e2e` in `frontend` | A whole session in a browser with the real models, accessibility in both themes, phone width | 3 min |
+| `npm run test:unit` in `frontend` | Khmer number reading, sentence cutting, finding speech, subtitles | 1 s |
+| `npm run test:e2e` in `frontend` | The Khmer tools with the real models from Hugging Face (400 MB), also offline. A whole session in a browser with the real models, accessibility in both themes, phone width | 5 min |
 
 Set `VE_TEST_DATABASE_URL` to run the backend tests on an **empty** PostgreSQL database. They delete everything in it.
 
@@ -59,6 +60,7 @@ Set these in `backend/.env` or the environment. With Docker, add new ones under 
 | `VE_MAX_TTS_CHARACTERS` | `50000` | Longest script |
 | `VE_MAX_ACTIVE_JOBS` | `20` | Waiting and running jobs for each person |
 | `VE_DEFAULT_CLOUD_BUDGET_USD` | `5` | Monthly cloud limit for new accounts |
+| `VE_FREE_…` | none | Optional [free cloud speech for Khmer](ADMIN_GUIDE.md#free-cloud-speech-for-khmer) |
 | `VE_MODEL_THREADS` | up to 4 | Processor threads for each model |
 
 `BACKEND_URL` tells the web app where the API is. It is read when the web app is **built**.

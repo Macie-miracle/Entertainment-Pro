@@ -8,7 +8,7 @@ import { PlayButton } from "./player";
 import { Button, Dialog, Loading, toast } from "./ui";
 
 /** Record with the microphone. Hands over a finished file. */
-function useRecorder(onDone: (f: File) => void) {
+export function useRecorder(onDone: (f: File) => void) {
   const recorder = useRef<MediaRecorder | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
 

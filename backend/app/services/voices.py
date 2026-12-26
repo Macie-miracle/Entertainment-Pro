@@ -46,7 +46,10 @@ STATEMENT_LANGUAGES = tuple(_STATEMENTS)
 
 def new_statement(language: str, speaker: str, owner: str) -> tuple[str, str]:
     """What the speaker reads aloud, and the code in it that no older recording can contain."""
-    code = "".join(secrets.choice(sorted(_SPOKEN_DIGITS[language].values())) for _ in range(5))
+    code = ""
+    while len(code) < 5:
+        # Never the same digit twice in a row: transcribers tend to write "3 3" as a single 3.
+        code += secrets.choice(sorted(set(_SPOKEN_DIGITS[language].values()) - set(code[-1:])))
     return _STATEMENTS[language].format(speaker=speaker, owner=owner, code=" ".join(code)), code
 
 

@@ -448,3 +448,13 @@ def test_listening_test(client, other, eleven, db):
     assert (res["native_raters"], res["sentences_rated"], res["read_correctly"], res["naturalness"]) == (1, 50, 0.98, 4)
     assert client.delete(f"/api/v1/listening-tests/{test_id}").status_code == 204
     drain()
+
+
+def test_the_code_never_repeats_a_digit_in_a_row():
+    from app.services.voices import new_statement
+
+    for language in ("en", "km"):
+        for _ in range(200):
+            statement, code = new_statement(language, "Bella", "Sokha")
+            assert len(code) == 5 and " ".join(code) in statement
+            assert all(a != b for a, b in zip(code, code[1:], strict=False))

@@ -3,17 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-runtime.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-runtime.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
+    "test:unit": "node --test src/lib/khmer/text.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-khmer": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@huggingface/transformers": "4.3.2",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "swr": "^2.5.1",

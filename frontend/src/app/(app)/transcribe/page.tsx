@@ -71,6 +71,15 @@ export default function TranscribePage() {
                   Open the Model center
                 </Link>
               )}
+              {lang === "km" && (
+                <>
+                  {" "}Or{" "}
+                  <Link href="/languages" className="text-accent font-medium underline">
+                    transcribe Khmer for free on the Languages page
+                  </Link>
+                  .
+                </>
+              )}
             </Notice>
           )}
           {media && (

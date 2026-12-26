@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from .api import auth, library, platform, speech, voices
+from .api import auth, khmer, library, platform, speech, voices
 from .deps import DB
 
 logging.basicConfig(level=logging.INFO)
@@ -22,7 +22,7 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 v1 = APIRouter(prefix="/api/v1")
-for module in (auth, library, speech, voices, platform):
+for module in (auth, library, speech, voices, platform, khmer):
     v1.include_router(module.router)
 app.include_router(v1)
 

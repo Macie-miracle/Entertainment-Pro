@@ -11,7 +11,10 @@ import numpy as np
 
 _SAFE_INPUT = [
     "-protocol_whitelist", "file,pipe",
-    "-format_whitelist", "wav,mp3,aac,flac,ogg,mov,matroska,webm,aiff,amr,mpegts,avi",
+    # mov also covers MP4, M4A and 3GP; asf is WMA and WMV; mpeg is MPG and VOB.
+    "-format_whitelist",
+    "wav,mp3,aac,flac,ogg,mov,matroska,webm,aiff,amr,amrnb,amrwb,mpegts,avi,asf,mpeg,flv,caf,ac3,eac3,dts,au,w64,wv,ape,"
+    "tta,voc,mpc,mpc8,dsf,rm,mxf",
 ]  # fmt: skip
 
 FORMATS: dict[str, dict] = {

@@ -11,7 +11,7 @@
 - **Uploads** must be real audio or video. FFmpeg may open only plain media files, so a crafted playlist cannot read server files or call other addresses. Files are served so that nothing in them can run as a page.
 - **Spending:** the server refuses paid jobs without an approved price, and any that would pass the monthly limit, counting jobs still waiting.
 - **AI disclosure:** generated audio is labelled in the library and in the file's own information. AAC files cannot carry that label, and anyone can remove it from the others.
-- **Voice cloning** needs the speaker's recorded consent: a statement with their name, the account's name and a one-time code, recorded in the app within two hours. The words, the code and the speaker's voice are all checked, and audio made by this app is refused. Clones made elsewhere in an ElevenLabs account stay hidden.
+- **Voice cloning** needs the speaker's recorded consent: a statement with their name, the account's name and a one-time code, recorded in the app or uploaded within two hours. The words, the code and the speaker's voice are all checked, and audio made by this app is refused. Clones made elsewhere in an ElevenLabs account stay hidden.
 - **Withdrawing consent** switches a voice off at once and deletes its recordings and the copy at ElevenLabs. The speaker can do it with a private link and no account.
 - **Deleting an account** removes its data and files at once. Backups are yours to clear.
 
@@ -22,7 +22,7 @@
 - Audio made on the Languages page carries no AI label.
 
 - No email verification or password reset by email, two-step sign-in, or Google and Apple sign-in.
-- **Consent checks can be fooled by someone determined:** with a convincing copy of a voice made elsewhere, or by sending an old file through the API as a new recording that contains the right code. They stop careless and casual misuse.
+- **Consent checks can be fooled by someone determined:** with a convincing copy of a voice made elsewhere, or by editing a recording so that it contains the right code. They stop careless and casual misuse.
 - The samples and statement a clone was made from also stay in the owner's media library until the owner deletes them there.
 - Speaker comparison was measured with artificial voices and one real one, not with many people or poor microphones.
 - Uploads are not scanned for viruses.

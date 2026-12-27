@@ -136,15 +136,48 @@ def test_samples_must_be_one_person_and_long_enough(client, cloning, upload, tmp
     assert "5 seconds" in finished(client, verify(client, v, recordings(client, upload, tmp_path, 5)))["error"]
 
 
+def test_both_parts_can_be_uploaded_as_video(client, cloning, upload, tmp_path):
+    v = draft(client)
+    picture = ("-f", "lavfi", "-i", "testsrc=d=12:s=64x64:r=5")
+    files = [upload(client, tone(tmp_path / f, 12, extra=picture), f).json() for f in ("free.mp4", "statement.mov")]
+    assert [m["kind"] for m in files] == ["video", "video"]
+    body = {"sample_ids": [files[0]["id"]], "consent_id": files[1]["id"]}
+    job = finished(client, verify(client, v, body))
+    assert job["status"] == "succeeded", job["error"]
+
+
+def test_an_uploaded_statement_is_checked_like_a_recorded_one(client, cloning, upload, tmp_path):
+    v = draft(client)
+    body = recordings(client, upload, tmp_path) | {"consent_id": upload(client).json()["id"]}
+    cloning.heard = "My name is Sokha Chan. An old video without the code."
+    assert "code was not heard" in finished(client, verify(client, v, body))["error"]
+    cloning.heard = None
+    cloning.speakers = [SOKHA, SOKHA, SOKHA, DARA]
+    assert "same person" in finished(client, verify(client, v, body))["error"]
+    assert voice_ids(client) == []
+
+
+def test_a_silent_statement_says_which_part_is_silent(client, cloning, upload, tmp_path, monkeypatch):
+    from app.engines import local
+
+    monkeypatch.setattr(local, "speech_regions", lambda samples: [(0, samples)] if np.abs(samples).max() > 0.01 else [])
+    v = draft(client)
+    silent = upload(client, tone(tmp_path / "quiet.wav", 5, "aevalsrc=exprs=0"), source="recording").json()["id"]
+    job = finished(client, verify(client, v, recordings(client, upload, tmp_path) | {"consent_id": silent}))
+    assert "statement (part 2)" in job["error"] and "microphone" in job["error"]
+
+
 def test_recordings_that_cannot_prove_consent_are_refused(client, other, cloning, upload, tmp_path, db):
-    from app.models import CustomVoice
+    from app.models import CustomVoice, MediaAsset
 
     early = recordings(client, upload, tmp_path)
     v = draft(client)
     assert verify(client, v, early).status_code == 422  # recorded before the statement existed
     good = recordings(client, upload, tmp_path)
-    uploaded = upload(client).json()["id"]
-    assert "microphone" in verify(client, v, good | {"consent_id": uploaded}).json()["detail"]
+    made = upload(client).json()["id"]
+    db.get(MediaAsset, made).source = "enhance"
+    db.commit()
+    assert "Record the statement" in verify(client, v, good | {"consent_id": made}).json()["detail"]
     assert verify(client, v, good | {"sample_ids": [good["consent_id"]]}).status_code == 422
     theirs = upload(other, source="recording").json()["id"]
     assert verify(client, v, good | {"consent_id": theirs}).status_code == 404

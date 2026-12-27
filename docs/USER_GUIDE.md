@@ -51,11 +51,11 @@ Pick the loudness for where it will be published: −14 for streaming and social
 
 ## Voice cloning
 
-Clone your own voice, or that of someone who is there and agrees.
+Clone your own voice, or that of someone who agrees.
 
 1. Enter the speaker's full name and choose where the voice is made. **On this server** is free, private and speaks only English. **ElevenLabs** speaks every language here, Khmer included, and receives the recordings.
-2. Record or upload about 30 seconds of only this person, in a quiet room.
-3. The speaker reads the statement on the screen aloud. It names them, you, and a code that is new each time.
+2. Upload a video, sound file or voice recording with about 30 seconds of only this person speaking freely, or record it now. All common audio and video formats work.
+3. The speaker reads the statement on the screen aloud. Record it in the app, or upload a video or voice recording of it, for example one made on a phone. It names them, you, and a code that is new each time.
 
 The voice is made only if the statement was read in full, the code is right, and the statement and the samples sound like the same person. If a check fails, the app says which one, and you can record again. A statement is valid for two hours.
 

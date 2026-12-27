@@ -122,17 +122,21 @@ function Record({ voice, onClose }: { voice: CustomVoice; onClose: () => void })
       <div>
         <h2 className="font-semibold">1. Speak freely</h2>
         <p className="text-muted mb-3 text-sm">
-          About 30 seconds of only {voice.speaker_name}, in a quiet room. At least 10 seconds of speech is needed.
+          Upload a video, sound file or voice recording, or record now. Use about 30 seconds of only {voice.speaker_name}, in a quiet room. At least 10
+          seconds of speech is needed.
         </p>
         <MediaPicker value={sample} onChange={setSample} />
       </div>
       <div>
         <h2 className="font-semibold">2. Read the consent statement</h2>
-        <p className="text-muted mb-3 text-sm">{voice.speaker_name} reads this aloud. The code proves that it is recorded now.</p>
+        <p className="text-muted mb-3 text-sm">
+          {voice.speaker_name} reads this aloud. Record it here, or upload a video or voice recording of it. The code is new each time, so an older recording
+          won&apos;t work.
+        </p>
         <blockquote lang={voice.statement_language ?? "en"} className="panel mb-3 px-5 py-4 text-lg leading-relaxed">
           {voice.statement}
         </blockquote>
-        <MediaPicker value={consent} onChange={setConsent} recordOnly />
+        <MediaPicker value={consent} onChange={setConsent} library={false} />
       </div>
       {problem && <Notice tone="bad">{problem}</Notice>}
       {jobId && <JobProgress job={job} />}

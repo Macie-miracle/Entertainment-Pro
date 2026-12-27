@@ -5,16 +5,48 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, type Media, type MediaPage, refresh, upload, useApi } from "@/lib/api";
 import { bytes, clock } from "@/lib/format";
 import { PlayButton } from "./player";
-import { Button, Dialog, Loading, toast } from "./ui";
+import { Button, Dialog, Loading, Notice, toast } from "./ui";
+
+// Systems don't know the type of every one of these, so the file dialog would hide them without the endings.
+const ACCEPT =
+  "audio/*,video/*,.mp3,.wav,.m4a,.m4b,.aac,.flac,.ogg,.oga,.opus,.wma,.amr,.awb,.aif,.aiff,.aifc,.caf,.ac3,.eac3,.dts,.au,.w64,.wv,.ape,.tta,.voc,.mpc,.dsf,.mka,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.asf,.flv,.3gp,.3g2,.mpg,.mpeg,.vob,.ts,.mts,.m2ts,.ogv,.rm,.rmvb,.mxf";
+/** Average level below which a moment counts as silence, about -54 dB. */
+const SILENCE = 0.002;
+
+/** Measures what a microphone picks up. Many "failed" recordings are a muted or wrong microphone. */
+function listen(stream: MediaStream) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  let loud = 0;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    if (Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length) > SILENCE) loud++;
+  }, 100);
+  return {
+    /** A few loud moments, so a single click doesn't count. True when it can't be measured. */
+    heard: () => loud >= 3 || context.state !== "running",
+    close: () => {
+      clearInterval(timer);
+      context.close();
+    },
+  };
+}
 
 /** Record with the microphone. Hands over a finished file. */
 export function useRecorder(onDone: (f: File) => void) {
   const recorder = useRef<MediaRecorder | null>(null);
+  const meter = useRef<ReturnType<typeof listen> | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
+  const [silent, setSilent] = useState(false);
 
   useEffect(() => {
     if (seconds === null) return;
-    const t = setInterval(() => setSeconds((s) => (s ?? 0) + 1), 1000);
+    const t = setInterval(() => {
+      setSeconds((s) => (s ?? 0) + 1);
+      setSilent(meter.current?.heard() === false);
+    }, 1000);
     return () => clearInterval(t);
   }, [seconds === null]);
   // Leaving the page turns the microphone off and drops what was recorded.
@@ -24,6 +56,7 @@ export function useRecorder(onDone: (f: File) => void) {
       if (r) {
         r.onstop = null;
         for (const t of r.stream.getTracks()) t.stop();
+        meter.current?.close();
       }
     },
     [],
@@ -31,6 +64,8 @@ export function useRecorder(onDone: (f: File) => void) {
 
   return {
     seconds,
+    /** Nothing has been heard for the first few seconds. */
+    silent: silent && (seconds ?? 0) >= 3,
     stop: () => recorder.current?.stop(),
     start: async () => {
       let stream: MediaStream;
@@ -45,13 +80,22 @@ export function useRecorder(onDone: (f: File) => void) {
       r.ondataavailable = (e) => parts.push(e.data);
       r.onstop = () => {
         for (const t of stream.getTracks()) t.stop();
+        const heard = meter.current?.heard() ?? true;
+        meter.current?.close();
+        meter.current = null;
         recorder.current = null;
         setSeconds(null);
+        setSilent(false);
+        if (!heard) {
+          toast("Nothing was recorded: no sound came from your microphone. Check that it is on and chosen in your browser, or upload a file.", true);
+          return;
+        }
         const type = r.mimeType.split(";")[0] ?? "audio/webm";
         const name = `Recording ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
         onDone(new File(parts, `${name}.${type.endsWith("mp4") ? "m4a" : "webm"}`, { type }));
       };
       recorder.current = r;
+      meter.current = listen(stream);
       r.start(1000);
       setSeconds(0);
     },
@@ -63,15 +107,12 @@ export function MediaPicker({
   onChange,
   projectId,
   library = true,
-  recordOnly = false,
 }: {
   value: Media | null;
   onChange: (m: Media | null) => void;
   projectId?: string;
   /** Offer files that are already in the library. */
   library?: boolean;
-  /** Only a recording made right now will do. */
-  recordOnly?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -119,13 +160,13 @@ export function MediaPicker({
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        if (progress === null && recorder.seconds === null && !recordOnly) send(e.dataTransfer.files[0], "upload");
+        if (progress === null && recorder.seconds === null) send(e.dataTransfer.files[0], "upload");
       }}
     >
       <input
         ref={input}
         type="file"
-        accept="audio/*,video/*"
+        accept={ACCEPT}
         className="hidden"
         aria-label="Audio or video file"
         onChange={(e) => {
@@ -144,28 +185,27 @@ export function MediaPicker({
             {clock(recorder.seconds)}
           </p>
           <p className="text-muted mt-1 mb-4">Recording from your microphone</p>
+          {recorder.silent && (
+            <div className="mx-auto mb-4 max-w-md text-left">
+              <Notice tone="bad">No sound is coming from your microphone. Check that it is on and chosen in your browser, or upload a file instead.</Notice>
+            </div>
+          )}
           <Button kind="primary" onClick={recorder.stop}>
             <Square className="size-4 fill-current" aria-hidden /> Stop and use
           </Button>
         </>
       ) : (
         <>
-          {!recordOnly && (
-            <>
-              <p className="font-medium">Drop an audio or video file here</p>
-              <p className="text-muted mt-1 mb-4 text-sm">Up to 200 MB</p>
-            </>
-          )}
+          <p className="font-medium">Drop an audio or video file here</p>
+          <p className="text-muted mt-1 mb-4 text-sm">MP3, WAV, M4A, MP4, MOV and all other common formats, up to 200 MB</p>
           <div className="flex flex-wrap justify-center gap-2">
-            {!recordOnly && (
-              <Button onClick={() => input.current?.click()}>
-                <Upload className="size-4" aria-hidden /> Upload
-              </Button>
-            )}
+            <Button onClick={() => input.current?.click()}>
+              <Upload className="size-4" aria-hidden /> Upload
+            </Button>
             <Button onClick={recorder.start}>
               <Mic className="size-4" aria-hidden /> Record
             </Button>
-            {library && !recordOnly && (
+            {library && (
               <Button onClick={() => setBrowsing(true)}>
                 <FileAudio className="size-4" aria-hidden /> From library
               </Button>

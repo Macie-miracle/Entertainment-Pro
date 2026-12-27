@@ -244,6 +244,11 @@ def run_clone(ctx: JobContext) -> dict:
 
     ctx.progress(0.25, "Listening to the statement")
     asset, path = file(p["consent_id"])
+    with ctx.heartbeat():
+        spoken = voices.speech_only([path])
+    if len(spoken) < voices.RATE:
+        raise EngineError("No speech was found in the statement (part 2). Check that your microphone picks up sound, or "
+                          "upload an audio or video file of the speaker reading it.")  # fmt: skip
     engine = engines[p["transcriber"]]
     heard_file = ctx.workdir / "heard.txt"
     if not heard_file.exists():
@@ -257,7 +262,7 @@ def run_clone(ctx: JobContext) -> dict:
     match = voices.check_statement(v, owner, heard_file.read_text())
     ctx.progress(0.45, "Comparing the voices")
     with ctx.heartbeat():
-        same = float(speaker @ voices.speaker_print(voices.speech_only([path])))
+        same = float(speaker @ voices.speaker_print(spoken))
     if same < voices.SAME_SPEAKER:
         raise EngineError("The statement and the samples don't sound like the same person. Only the speaker can agree.")
 

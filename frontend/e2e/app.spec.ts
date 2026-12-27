@@ -145,18 +145,31 @@ test("a voice is cloned only after its speaker reads the statement", async () =>
   await page.locator("input[type=file]").first().setInputFiles(speak("Bella", sample));
 
   const make = page.getByRole("button", { name: /Check consent/ });
-  const record = async (voice: string) => {
-    const file = speak(voice, statement);
-    await microphone(file);
-    await page.getByRole("button", { name: "Record" }).click();
-    await page.waitForTimeout((seconds(file) + 1) * 1000);
-    await page.getByRole("button", { name: "Stop and use" }).click();
-    await make.click();
-  };
-  await record("Michael");
+  // A muted microphone is noticed while recording, and nothing silent is handed over.
+  const quiet = test.info().outputPath("quiet.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "aevalsrc=exprs=0:duration=6", quiet]);
+  await microphone(quiet);
+  await page.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText("No sound is coming from your microphone")).toBeVisible();
+  await page.getByRole("button", { name: "Stop and use" }).click();
+  await expect(page.getByText("Nothing was recorded")).toBeVisible();
+
+  const wrong = speak("Michael", statement);
+  await microphone(wrong);
+  await page.getByRole("button", { name: "Record" }).click();
+  await page.waitForTimeout((seconds(wrong) + 1) * 1000);
+  await page.getByRole("button", { name: "Stop and use" }).click();
+  await make.click();
   await expect(page.getByText("don't sound like the same person")).toBeVisible({ timeout: 60_000 });
+
+  // The statement can also be a video, like one from a phone.
+  const video = test.info().outputPath("statement.mov");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=176x144:r=10", "-i", speak("Bella", statement), "-shortest", video]);
   await page.getByRole("button", { name: "Change file" }).last().click();
-  await record("Bella");
+  await expect(page.getByText("don't sound like the same person")).toHaveCount(0);
+  await page.locator("input[type=file]").last().setInputFiles(video);
+  await expect(page.getByText("statement.mov")).toBeVisible();
+  await make.click();
   const row = page.getByRole("listitem").filter({ hasText: "Bella copy" });
   await expect(row).toContainText("Bella Kim agreed", { timeout: 90_000 });
 

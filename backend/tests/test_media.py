@@ -49,6 +49,44 @@ def test_video_is_recognised_and_its_audio_exports(client, upload, tmp_path):
     assert client.get(f"/api/v1/media/{m['id']}/download", params={"format": "mp3"}).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("name", "extra"),
+    [
+        ("a.mp3", ()), ("a.wav", ()), ("a.m4a", ()), ("a.aac", ()), ("a.flac", ()), ("a.ogg", ()), ("a.wma", ()),
+        ("a.opus", ("-c:a", "libopus")), ("a.aiff", ()), ("a.caf", ()), ("a.ac3", ()), ("a.eac3", ()), ("a.au", ()),
+        ("a.w64", ()), ("a.wv", ()), ("a.tta", ()), ("a.voc", ()), ("a.mp2", ()), ("a.mka", ()),
+        ("a.dts", ("-strict", "-2", "-ar", "48000")),
+        # FFmpeg reads AMR but can't write it, so the phone format is made by hand below.
+        ("a.amr", None),
+    ],
+)  # fmt: skip
+def test_audio_formats(client, upload, tmp_path, name, extra):
+    f = tmp_path / name
+    if extra is None:
+        f.write_bytes(b"#!AMR\n" + (b"\x3c" + bytes(31)) * 100)  # 100 frames of 20 ms
+    else:
+        tone(f, extra=extra)
+    r = upload(client, f, name)
+    assert r.status_code == 201, r.text
+    assert r.json()["kind"] == "audio" and 1.8 < r.json()["duration_seconds"] < 2.3
+    assert client.get(f"/api/v1/media/{r.json()['id']}/stream").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["v.mp4", "v.mov", "v.m4v", "v.mkv", "v.webm", "v.avi", "v.wmv", "v.flv", "v.3gp", "v.mpg", "v.vob", "v.ts",
+     "v.mts", "v.ogv", "v.mxf"],
+)  # fmt: skip
+def test_video_formats(client, upload, tmp_path, name):
+    f = tmp_path / name
+    picture = ("-f", "lavfi", "-i", "testsrc=d=2:s=176x144:r=25")
+    sound = {"v.3gp": ("-c:a", "aac"), "v.flv": ("-ar", "44100"), "v.mxf": ("-ar", "48000")}.get(name, ())
+    r = upload(client, tone(f, extra=(*picture, *sound)), name)
+    assert r.status_code == 201, r.text
+    assert r.json()["kind"] == "video" and 1.8 < r.json()["duration_seconds"] < 2.8
+    assert client.get(f"/api/v1/media/{r.json()['id']}/stream").status_code == 200
+
+
 def test_files_without_audio_are_refused(client, upload, tmp_path):
     text = tmp_path / "a.mp3"
     text.write_text("not audio")

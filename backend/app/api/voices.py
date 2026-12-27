@@ -76,7 +76,9 @@ class CloneIn(BaseModel):
 
 class CloneRecordings(BaseModel):
     sample_ids: Annotated[list[str], Field(min_length=1, max_length=10)]
-    consent_id: str = Field(description="A recording of the speaker reading the statement aloud.")
+    consent_id: str = Field(
+        description="Audio or video of the speaker reading the statement aloud, added after the statement was made."
+    )
 
 
 class VerifyIn(CloneRecordings):
@@ -121,8 +123,11 @@ def _clone_plan(voice_id: str, body: CloneRecordings, user: CurrentUser, db: DB)
         raise HTTPException(409, "This statement has expired. Start again to get a new one.")
     consent = owned(db, MediaAsset, body.consent_id, user)
     samples = [owned(db, MediaAsset, i, user) for i in dict.fromkeys(body.sample_ids)]
-    if consent.source != "recording" or consent.created_at < v.created_at:
-        raise HTTPException(422, "The statement must be recorded now, with the microphone.")
+    # The one-time code in the statement, checked by the job, is what shows that a file was not made earlier.
+    if consent.source not in ("recording", "upload") or consent.created_at < v.created_at:
+        raise HTTPException(
+            422, "Record the statement now, or upload a new audio or video file of the speaker reading it."
+        )
     if consent.id in body.sample_ids:
         raise HTTPException(422, "Use a separate recording for the statement.")
     if consent.duration_seconds > 120:

@@ -32,6 +32,12 @@ Browser ──> web (Next.js, port 3000) ──/api──> api (FastAPI) ──>
 
 **Khmer is spelled out before it reaches a voice** (`services/khmer.py`). Engines guess differently at "25/12/2026", so the guess is taken away. `tests/test_khmer.py` is the fixed reading test.
 
+**Khmer runs in the browser** (`frontend/src/lib/khmer`), not in the queue, so it is free, private and works offline. A worker downloads the two pinned models from Hugging Face, checks them, keeps them in the browser's cache and runs them with ONNX Runtime Web. The runtime itself is copied into `public/ort` when the web app is built. `public/sw.js` keeps the page's own code, so the page opens without a connection. Subtitle times come from finding speech in the sound (`audio.ts`), not from the model. The page sets `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`, which let the models use several processor cores; anything loaded from another site must therefore allow it.
+
+**The free cloud is a separate route** (`services/free_cloud.py`, `api/khmer.py`). It has its own keys, never uses the ones people save in the Model center, sends each request once, and answers 503 whenever a service might cost money or can't be used. The browser then does the same work itself.
+
+**Number reading exists twice:** `services/khmer.py` and `lib/khmer/text.ts`, because the browser has to do it offline. Both are checked against `backend/tests/khmer_readings.json`. Change them together.
+
 ## Cloned voices
 
 A `custom_voices` row starts as a draft with a statement and a random code. The `clone` job (`run_clone`) checks, in this order: enough clean speech from one person, the words and the code in the statement, and that both recordings come from the same speaker. Only then does it make the voice. `is_usable` reads the row again before every piece of speech, which is why withdrawing also stops running jobs. `withdraw` turns the voice off first and then deletes the recordings and the provider's copy; if the provider cannot be reached, `external_id` stays set so it can be tried again. Cloned voices are never picked automatically.

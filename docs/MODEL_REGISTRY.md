@@ -26,6 +26,23 @@ Left out on purpose: the Hindi Piper voice and Meta's MMS voices, which do not a
 
 **Software to know about:** sherpa-onnx (Apache 2.0) includes eSpeak NG, and Debian's FFmpeg includes x264 and Rubber Band. Those are GPL. Running them on a server for your users is fine; get advice before you give the software itself to others, for example as a desktop app.
 
+## Models on the user's device
+
+The Languages page downloads these from Hugging Face into the browser. The app does not contain or change them.
+
+| Model | Used for | Version | License |
+|---|---|---|---|
+| [sengtha/khmer-tts-female-v2](https://huggingface.co/sengtha/khmer-tts-female-v2), `khmer_tts_v3.onnx` | Khmer voice | `c6fde51` | CC BY-SA 4.0. Credit the author and the DDD-Cambodia corpus. |
+| [sengtha/whisper-base-khmer](https://huggingface.co/sengtha/whisper-base-khmer), ONNX | Khmer transcription | `d7da9b0` | CC BY-SA 4.0. Credit the author, iAny and the DDD-Cambodia corpus. Based on Whisper base (MIT). |
+
+Tested on December 26, 2026, on 4 processor cores:
+
+- **Voice:** "សួស្តី! ការប្រជុំចាប់ផ្តើមនៅម៉ោង ៩ ព្រឹក។" gave 4.5 seconds of sound. The transcriber heard every word back except the number, which it wrote as 54 instead of 9. No native speaker has rated the voice yet.
+- **Transcription:** 11 recordings from FLEURS (native speakers, 164 seconds). **33% of the letters were wrong**, from 17% to 53% for each recording; names in Latin letters and digits count against it. The author reports 23% on the whole set. Longer or whole recordings at once did not do better.
+- **Speed:** a 21-second recording took about 14 seconds in the browser, including starting the model.
+
+Free cloud services on that page are Azure Speech F0, `gemini-3.8-flash-lite-tts` and the ElevenLabs free plan. **None has been tried with a live key.** Kiri TTS is left out because its API needs a paid plan.
+
 ## What was tested
 
 One sentence for each language, spoken by the local voice and transcribed back by Whisper. The score is how much of the text came back the same. This shows that speech is understandable. It does not measure how natural it sounds.
@@ -41,9 +58,10 @@ One sentence for each language, spoken by the local voice and transcribed back b
 | Chinese | Kokoro Xiaobei | 80%, partly because Whisper answers in traditional characters | Ready |
 | Vietnamese | Piper Vais | 79 to 86% | Experimental |
 | Japanese, Hindi, Arabic | Kokoro, Kokoro, Piper | Mistakes heard by Whisper | Experimental |
-| Khmer, Thai, Korean, Malay | None | | Needs a cloud provider |
+| Khmer | See the models on the user's device | | Languages page |
+| Thai, Korean, Malay | None | | Needs a cloud provider |
 
-Speech to text on the server is marked ready for English, French, German, Spanish, Indonesian, Russian and Chinese, and experimental for Japanese, Vietnamese, Arabic, Hindi, Thai, Korean and Malay. Khmer is refused, because Whisper base is not usable for it.
+Speech to text on the server is marked ready for English, French, German, Spanish, Indonesian, Russian and Chinese, and experimental for Japanese, Vietnamese, Arabic, Hindi, Thai, Korean and Malay. Khmer is refused, because plain Whisper base is not usable for it; the Languages page has a model made for Khmer.
 
 Voice isolation was tested with one English sentence in artificial noise at three levels. It improved the signal by 2 to 6 dB. FFmpeg's filter, used for "reduce gently", managed 1 to 3 dB.
 
@@ -61,8 +79,6 @@ So the consent check separates speakers clearly, while the copies themselves are
 **Khmer reading** is checked by a fixed set of 40 written forms. They were written without a native speaker and still need one to confirm them.
 
 **Khmer listening results:** none yet. Add a row for each voice when native speakers have rated all 50 sentences.
-
-**A Khmer model to try next:** Zio TTS (CC BY-SA 4.0) could give a free Khmer voice on the server. Its author calls it understandable with some mistakes. It is on Hugging Face, which could not be reached from where this was built, so it is neither tested nor included.
 
 **Speed** on the 4-core machine used for development: Piper voices are about 15 times faster than real time. Kokoro takes about as long as the audio lasts. Transcription is about 6 times faster than real time.
 

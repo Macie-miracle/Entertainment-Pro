@@ -3,6 +3,7 @@ import secrets
 from functools import cached_property, lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -26,6 +27,15 @@ class Settings(BaseSettings):
     max_audio_minutes: int = 180
     max_active_jobs: int = 20
     default_cloud_budget_usd: float = 5.0
+
+    # Optional free cloud speech for the Khmer tools, shared by everyone who uses this server. Each needs its key and
+    # the owner's word that it can't be billed: the providers' speech APIs don't say which plan a key belongs to.
+    free_azure_key: SecretStr | None = None
+    free_azure_region: str = ""
+    free_azure_tier: str = ""  # must be F0
+    free_gemini_key: SecretStr | None = None
+    free_gemini_billing: str = ""  # must be "none": the key's Google project has no billing account
+    free_elevenlabs_key: SecretStr | None = None  # the plan is checked with ElevenLabs before every use
 
     model_threads: int = max(1, min(4, os.cpu_count() or 1))
     job_stale_seconds: int = 120

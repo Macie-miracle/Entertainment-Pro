@@ -156,6 +156,15 @@ function Speech() {
                     Open the Model center
                   </Link>
                 )}
+                {draft.language === "km" && (
+                  <>
+                    {" "}Or{" "}
+                    <Link href="/languages" className="text-accent font-medium underline">
+                      read Khmer aloud for free on the Languages page
+                    </Link>
+                    .
+                  </>
+                )}
               </Notice>
             </div>
           )}

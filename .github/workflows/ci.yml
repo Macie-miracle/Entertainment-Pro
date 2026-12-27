@@ -50,7 +50,7 @@ jobs:
         working-directory: backend
       - run: pytest -m models
         working-directory: backend
-      - run: npm ci && npm run typecheck && npx playwright install --with-deps chromium
+      - run: npm ci && npm run typecheck && npm run test:unit && npx playwright install --with-deps chromium
         working-directory: frontend
       - run: npm run test:e2e
         working-directory: frontend

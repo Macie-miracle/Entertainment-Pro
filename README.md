@@ -2,7 +2,7 @@
 
 Turn scripts into speech, recordings into text, and rough audio into clean audio, in one web app with an API.
 
-Speech runs on your own server with open models, for free. Connect an Azure AI Speech or ElevenLabs key to add Khmer and more voices.
+Speech runs on your own server with open models, for free. Khmer runs free on each person's own device, also without internet. Connect an Azure AI Speech or ElevenLabs key to add more voices.
 
 **Status:** Phase 01 (Foundation) and the Core Audio MVP of the master prompt, plus audio clean-up and most of Khmer and advanced voice. Everything in the app works; nothing is a mock-up, but the Azure and ElevenLabs parts have not been tried with a live account. What is not built yet is listed in the [roadmap](docs/ROADMAP.md).
 
@@ -21,6 +21,7 @@ The first start downloads about 1.1 GB of speech models. Then open <http://local
 
 - **Text to speech:** 11 languages out of the box (4 of them experimental), one voice or a whole cast, with speed, pitch, pauses and a pronunciation dictionary. MP3, WAV, AAC, FLAC and OGG.
 - **Speech to text:** audio, video or a microphone recording. Edit the transcript next to its audio, then export TXT, DOCX, SRT, VTT, CSV or JSON.
+- **Khmer, free and offline:** the Languages page reads Khmer aloud, transcribes it into text and subtitles, and trims and mixes sound, with nothing to sign up for. Free cloud services are optional.
 - **Khmer reading:** numbers, dates, money, times and abbreviations are written out in Khmer words first, and shown before you pay.
 - **Voice cloning:** only after the speaker reads a consent statement aloud and passes three checks. English on your own server, every language with ElevenLabs. Speakers can withdraw at any time.
 - **Voice design and voice changer:** describe a new voice, or put a recording in another one (ElevenLabs). Effects such as robot or telephone run on your server.

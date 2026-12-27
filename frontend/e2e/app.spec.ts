@@ -207,7 +207,7 @@ test("Khmer explains what it needs", async () => {
   await expect(page.getByText("No Khmer voice is available yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Generate speech" })).toBeDisabled();
   await page.getByRole("link", { name: "Open the Model center" }).click();
-  await expect(page.getByRole("row", { name: /Khmer/ })).toContainText("Needs a cloud provider");
+  await expect(page.getByRole("row", { name: /Khmer/ })).toContainText("Free on the Languages page");
 });
 
 test("an API key works from outside the browser", async ({ playwright }) => {
@@ -234,7 +234,7 @@ for (const theme of ["light", "dark"]) {
   test(`every page is accessible in ${theme} mode`, async () => {
     await page.evaluate((t) => localStorage.setItem("theme", t), theme);
     const failures: string[] = [];
-    for (const url of ["/", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+    for (const url of ["/", "/languages", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
       await page.goto(url);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -248,7 +248,7 @@ for (const theme of ["light", "dark"]) {
 test("nothing overflows on a phone", async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   const wide: string[] = [];
-  for (const url of ["/", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+  for (const url of ["/", "/languages", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");

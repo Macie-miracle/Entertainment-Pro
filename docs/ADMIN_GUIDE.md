@@ -37,3 +37,19 @@ The security log shows every voice that is withdrawn or deleted, and whether the
 | "Too many attempts" for everyone | Sign-ins are limited by address, and behind a proxy everyone may share one. Wait five minutes. |
 
 A job whose worker stops is picked up by another within two minutes, and given up after three tries. Text already spoken by a paid provider is not bought again.
+
+## Free cloud speech for Khmer
+
+The Languages page works without any of this: Khmer runs on each person's own device. If you like, you can also offer free cloud services. Put the keys in `backend/.env` (or `.env` with Docker) and restart. They stay on the server, are never sent to a browser, and `.env` is not part of the repository.
+
+| Service | Set | How the app knows it is free |
+|---|---|---|
+| Azure Speech | `VE_FREE_AZURE_KEY`, `VE_FREE_AZURE_REGION` (such as `southeastasia`), `VE_FREE_AZURE_TIER=F0` | You confirm it. Look at **Pricing tier** on the resource in the Azure portal. |
+| Google Gemini | `VE_FREE_GEMINI_KEY`, `VE_FREE_GEMINI_BILLING=none` | You confirm it. The key's project must show **Free tier** in Google AI Studio. |
+| ElevenLabs | `VE_FREE_ELEVENLABS_KEY` | The app asks ElevenLabs before use: free plan, no overage, and free credits left. |
+
+**The two confirmations matter.** Azure and Google don't tell the app which plan a key belongs to. If you confirm F0 for a paid resource, or later add billing to the Google project, those requests will be billed. Leave the confirmation empty when you are not sure, and the service stays off.
+
+When a service refuses, runs out or can't be reached, the same text or recording is processed on the person's device. Requests are never repeated, and a used-up quota is left alone for ten minutes. These keys are separate from the ones people add in the Model center, which can cost money and are never used by the Languages page.
+
+The free tier of Gemini lets Google use what is sent to improve its products. The page says so before anyone uses it. Google asks for a paid plan when serving people in the EEA, Switzerland or the United Kingdom.

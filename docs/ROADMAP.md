@@ -26,12 +26,14 @@ Based on the Vocal Expert AI master prompt. A feature counts as finished only wh
 - [x] Voice design from a description, with previews
 - [x] Voice changer: ElevenLabs voices, and effects on the server
 - [x] Khmer listening test with 50 fixed sentences
+- [x] Free Khmer speech, transcription and sound tools on the user's device, with optional free cloud services
 - [ ] **A native speaker confirms the readings and the 50 sentences**
 - [ ] **Native speakers rate each provider's Khmer voices, and the results are in the register**
 
 ## Missing from the finished modules
 
-- **Khmer has not been tested with a live account or rated by native speakers.**
+- **Khmer has not been tested with a live cloud account, nor rated by native speakers.**
+- The Khmer tools keep their results in the page until they are downloaded. They are not saved to the media library.
 - Text to speech: streaming while it is made, batches, voice stability control, whispering, ready-made presets.
 - Speech to text: live transcription, word timing in the editor, PDF export, summaries, action items, keywords, translation. Telling speakers apart needs a cloud provider.
 - Voices: professional cloning, versions of a voice, changing a voice live or many files at once. Voice design, the voice changer and Khmer cloning have not been tried with a live ElevenLabs account.

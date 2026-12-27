@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { attempt, Badge, Button, Confirm, Field, Loading, PageTitle, toast } from "@/components/ui";
 import { api, type ModelCenter, type Provider, refresh, useApi, type VoiceList } from "@/lib/api";
@@ -21,14 +22,21 @@ export default function ModelsPage() {
   const { data: voices } = useApi<VoiceList>("/voices", { revalidateOnFocus: false });
   if (!data) return <Loading error={error} />;
 
+  const khmer = (
+    <Link href="/languages" className="text-accent font-medium underline">
+      Free on the Languages page
+    </Link>
+  );
   const speech = (code: string) => {
     const list = voices?.voices.filter((v) => v.languages.includes(code)) ?? [];
+    if (list.length === 0 && code === "km") return khmer;
     if (list.length === 0) return <span className="text-muted">Needs a cloud provider</span>;
     return list.some((v) => v.status === "supported") ? <Badge tone="good">Ready</Badge> : <Badge tone="warn">Experimental</Badge>;
   };
   const cloud = data.providers.some((p) => p.is_cloud && p.connected);
-  const text = (local: string | null) => {
+  const text = (local: string | null, code: string) => {
     if (local === "supported" || cloud) return <Badge tone="good">Ready</Badge>;
+    if (code === "km") return khmer;
     return local ? <Badge tone="warn">Experimental</Badge> : <span className="text-muted">Needs a cloud provider</span>;
   };
 
@@ -61,7 +69,7 @@ export default function ModelsPage() {
                     {l.name}
                   </th>
                   <td className="px-4">{speech(l.code)}</td>
-                  <td className="px-4">{text(l.local_stt)}</td>
+                  <td className="px-4">{text(l.local_stt, l.code)}</td>
                 </tr>
               ))}
             </tbody>

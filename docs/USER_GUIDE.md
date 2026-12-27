@@ -1,5 +1,19 @@
 # User guide
 
+## Khmer, free and offline
+
+Open **Languages**. Nothing to sign up for, and nothing to pay.
+
+- **Read aloud.** Type Khmer text, press **Read aloud**, then play it or download a WAV. **Preview voice** plays a short sample. The first time, the voice downloads (109 MB).
+- **Transcribe.** Import a file or press **Record**, then **Transcribe Khmer**. Correct the text and export TXT or SRT. The first time, the model downloads (282 MB). Recordings can last up to 30 minutes.
+- **Edit sound.** Trim, change the volume, and add rain, a bell, thunder, wind, waves or applause.
+
+**Ready offline** means it works without internet from then on, also after closing the browser. Use the same browser, and open the app at `localhost` or over https. The microphone is only asked for when you press Record; everything else works without it.
+
+**Free cloud** is optional and only does something when whoever runs the app has set it up. The page names who receives your text or recording. If the service can't be used, the work is done on your device and the page says so.
+
+The free transcriber is a draft, not a finished transcript. It gets words wrong, most often numbers, names and English, so correct the text before you publish it.
+
 ## Text to speech
 
 1. Pick the language, then write or paste your script (up to 50,000 characters).

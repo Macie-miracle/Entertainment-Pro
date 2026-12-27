@@ -45,9 +45,9 @@ export default function Home() {
       </ul>
       {voices && !voices.voices.some((v) => v.languages.includes("km")) && (
         <p className="text-muted mt-4 text-sm">
-          Khmer voices need a cloud provider.{" "}
-          <Link href="/models" className="text-accent font-medium underline">
-            Connect one in the Model center
+          Working in Khmer?{" "}
+          <Link href="/languages" className="text-accent font-medium underline">
+            Read aloud and transcribe for free on the Languages page
           </Link>
         </p>
       )}

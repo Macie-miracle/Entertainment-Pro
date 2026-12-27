@@ -15,7 +15,11 @@
 - **Withdrawing consent** switches a voice off at once and deletes its recordings and the copy at ElevenLabs. The speaker can do it with a private link and no account.
 - **Deleting an account** removes its data and files at once. Backups are yours to clear.
 
+- **Khmer tools:** text and recordings stay in the browser unless someone picks a free cloud service, and the page names who receives them. The server passes them on without storing them. Model files are pinned and the large ones are checked before use.
+
 ## Not covered yet
+
+- Audio made on the Languages page carries no AI label.
 
 - No email verification or password reset by email, two-step sign-in, or Google and Apple sign-in.
 - **Consent checks can be fooled by someone determined:** with a convincing copy of a voice made elsewhere, or by sending an old file through the API as a new recording that contains the right code. They stop careless and casual misuse.

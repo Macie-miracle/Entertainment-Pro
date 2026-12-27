@@ -9,5 +9,6 @@ backend/data/
 .env
 *.tsbuildinfo
 next-env.d.ts
+frontend/public/ort/
 test-results/
 playwright-report/

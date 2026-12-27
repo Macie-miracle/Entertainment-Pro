@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api, type Media, type Project, refresh, useApi } from "@/lib/api";
 import { bytes, clock, SOURCES, when } from "@/lib/format";
 import { DownloadMenu } from "./jobs";
-import { PlayButton } from "./player";
+import { PlayButton, WatchButton } from "./player";
 import { attempt, Badge, Button, Confirm, Dialog, Field, IconButton, Select } from "./ui";
 
 export function MediaList({ items }: { items: Media[] }) {
@@ -13,38 +13,41 @@ export function MediaList({ items }: { items: Media[] }) {
   return (
     <>
       <ul className="panel divide-line divide-y">
-        {items.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-            <PlayButton track={{ id: m.id, name: m.name, duration: m.duration_seconds }} />
-            <div className="min-w-0 flex-1 basis-48">
-              <p className="truncate font-medium">{m.name}</p>
-              <p className="text-muted truncate text-sm">
-                {SOURCES[m.source]} {when(m.created_at)} · {clock(m.duration_seconds)} · {bytes(m.size_bytes)}
-              </p>
-            </div>
-            {m.ai_generated && <Badge>AI-generated</Badge>}
-            <div className="flex">
-              <DownloadMenu id={m.id} name={m.name} />
-              <IconButton label={`Edit ${m.name}`} onClick={() => setEditing(m)}>
-                <Pencil className="size-5" />
-              </IconButton>
-              <Confirm
-                title={`Delete “${m.name}”?`}
-                body="The file can't be brought back. Transcripts made from it are kept."
-                action="Delete file"
-                onConfirm={async () => {
-                  await api(`/media/${m.id}`, "DELETE");
-                  await refresh("/media", "/projects");
-                }}
-                trigger={(open) => (
-                  <IconButton label={`Delete ${m.name}`} onClick={open}>
-                    <Trash2 className="size-5" />
-                  </IconButton>
-                )}
-              />
-            </div>
-          </li>
-        ))}
+        {items.map((m) => {
+          const Open = m.source === "video" ? WatchButton : PlayButton;
+          return (
+            <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <Open track={{ id: m.id, name: m.name, duration: m.duration_seconds }} />
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="truncate font-medium">{m.name}</p>
+                <p className="text-muted truncate text-sm">
+                  {SOURCES[m.source]} {when(m.created_at)} · {clock(m.duration_seconds)} · {bytes(m.size_bytes)}
+                </p>
+              </div>
+              {m.ai_generated && <Badge>AI-generated</Badge>}
+              <div className="flex">
+                <DownloadMenu id={m.id} name={m.name} video={m.source === "video"} />
+                <IconButton label={`Edit ${m.name}`} onClick={() => setEditing(m)}>
+                  <Pencil className="size-5" />
+                </IconButton>
+                <Confirm
+                  title={`Delete “${m.name}”?`}
+                  body="The file can't be brought back. Transcripts made from it are kept."
+                  action="Delete file"
+                  onConfirm={async () => {
+                    await api(`/media/${m.id}`, "DELETE");
+                    await refresh("/media", "/projects");
+                  }}
+                  trigger={(open) => (
+                    <IconButton label={`Delete ${m.name}`} onClick={open}>
+                      <Trash2 className="size-5" />
+                    </IconButton>
+                  )}
+                />
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <Dialog title="Edit file" open={editing !== null} onClose={() => setEditing(null)}>
         {editing && <EditForm media={editing} onDone={() => setEditing(null)} />}

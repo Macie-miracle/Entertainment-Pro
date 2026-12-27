@@ -4,11 +4,12 @@ from dataclasses import asdict
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from .. import audio, storage
 from ..config import get_settings
 from ..deps import DB, CurrentUser, check_project, owned
 from ..engines import Preference, list_voices, rank_transcribers, rank_voices, user_engines
@@ -17,8 +18,8 @@ from ..engines.catalog import DENOISER
 from ..engines.local import installed
 from ..jobs import LimitError, enqueue
 from ..languages import LANGUAGES
-from ..models import FavoriteVoice, Job, MediaAsset, PronunciationRule, Transcript, now
-from ..services import khmer, transcript_export
+from ..models import FavoriteVoice, Job, MediaAsset, PronunciationRule, Transcript, new_id, now
+from ..services import khmer, transcript_export, video
 from ..services.enhance import EnhanceOptions
 from ..services.runners import stt_cost, tts_cost
 from ..services.script import apply_pronunciations, map_spoken, parse_turns, speakers_in
@@ -395,12 +396,44 @@ def create_enhancement(body: EnhanceIn, user: CurrentUser, db: DB) -> JobOut:
                                   title=media.name, params=params, estimated_cost_usd=0))  # fmt: skip
 
 
+# -- video ----------------------------------------------------------------------------------------------------
+
+_MAX_PICTURE = 30 * 1024 * 1024
+
+
+@router.post("/video", status_code=202, tags=["Video"])
+def create_video(
+    user: CurrentUser, db: DB, media_id: Annotated[str, Form()], picture: Annotated[UploadFile | None, File()] = None,
+    shape: Annotated[Literal["landscape", "portrait", "square"], Form()] = "landscape",
+    color: Annotated[str, Form(pattern="^#[0-9a-fA-F]{6}$", description="Behind and around the picture.")] = "#1b1b1f",
+    waveform: Annotated[bool, Form()] = True, project_id: Annotated[str | None, Form()] = None,
+) -> JobOut:  # fmt: skip
+    """An MP4 as long as the sound, with a picture or a plain color. It is made on this server and costs nothing."""
+    media = owned(db, MediaAsset, media_id, user)
+    check_project(db, project_id, user)
+    data = picture.file.read(_MAX_PICTURE + 1) if picture else None
+    if data and len(data) > _MAX_PICTURE:
+        raise HTTPException(413, "This picture is larger than 30 MB.")
+    job = Job(id=new_id(), user_id=user.id, project_id=project_id or media.project_id, type="video", title=media.name,
+              params={"media_id": media.id, "shape": shape, "waveform": waveform}, estimated_cost_usd=0)  # fmt: skip
+    frame = storage.frame_path(user.id, job.id)
+    try:
+        video.make_frame(frame, shape, color[1:], data)
+        return _enqueue(db, user, job)
+    except audio.AudioError as e:
+        frame.unlink(missing_ok=True)
+        raise HTTPException(422, str(e)) from None
+    except HTTPException:
+        frame.unlink(missing_ok=True)
+        raise
+
+
 # -- jobs -----------------------------------------------------------------------------------------------------
 
 
 @router.get("/jobs", tags=["Jobs"])
 def list_jobs(
-    user: CurrentUser, db: DB, type: Literal["tts", "stt", "enhance", "clone", "design", "change", "listen"] | None = None, active: bool = False,
+    user: CurrentUser, db: DB, type: Literal["tts", "stt", "enhance", "clone", "design", "change", "listen", "video"] | None = None, active: bool = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[JobOut]:  # fmt: skip
     q = select(Job).where(Job.user_id == user.id).order_by(Job.created_at.desc()).limit(limit)
@@ -431,4 +464,6 @@ def cancel_job(job_id: str, user: CurrentUser, db: DB) -> JobOut:
     )  # fmt: skip
     db.commit()
     db.refresh(job)
+    if job.status == "canceled":
+        storage.frame_path(user.id, job.id).unlink(missing_ok=True)
     return JobOut.model_validate(job)

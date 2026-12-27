@@ -5,7 +5,7 @@ import { MediaList } from "@/components/media-list";
 import { MediaPicker } from "@/components/media-picker";
 import { Button, Empty, Loading, PageTitle, Select } from "@/components/ui";
 import { type MediaPage as Page, useApi } from "@/lib/api";
-import { bytes, plural, SOURCES } from "@/lib/format";
+import { plural, SOURCES, storage } from "@/lib/format";
 
 export default function MediaPage() {
   const [q, setQ] = useState("");
@@ -14,7 +14,7 @@ export default function MediaPage() {
   const { data, error } = useApi<Page>(`/media?limit=${limit}&q=${encodeURIComponent(q)}${source ? `&source=${source}` : ""}`, { keepPreviousData: true });
   return (
     <>
-      <PageTitle title="Media">{data && `You're using ${bytes(data.used_bytes)} of ${bytes(data.quota_bytes)}.`}</PageTitle>
+      <PageTitle title="Media">{data && `You're using ${storage(data)}.`}</PageTitle>
       <MediaPicker value={null} onChange={() => {}} library={false} />
       <div className="mt-8 mb-3 flex flex-wrap items-center gap-2">
         <input className="input max-w-64" placeholder="File name" aria-label="Search by file name" value={q} onChange={(e) => setQ(e.target.value)} />

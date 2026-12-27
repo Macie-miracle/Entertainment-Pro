@@ -19,7 +19,7 @@
 
 ## Not covered yet
 
-- Audio made on the Languages page carries no AI label.
+- Audio downloaded straight from the Languages page carries no AI label. Speech saved to Media from there does.
 
 - No email verification or password reset by email, two-step sign-in, or Google and Apple sign-in.
 - **Consent checks can be fooled by someone determined:** with a convincing copy of a voice made elsewhere, or by editing a recording so that it contains the right code. They stop careless and casual misuse.

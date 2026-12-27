@@ -14,7 +14,7 @@ from ..engines.base import SAMPLE_RATE, Engine, EngineError, Voice
 from ..engines.elevenlabs import USD_PER_CHANGED_MINUTE
 from ..jobs import JobContext
 from ..models import CustomVoice, ListeningTest, MediaAsset, Project, Transcript, User, now
-from . import voicefx, voices
+from . import video, voicefx, voices
 from .enhance import EnhanceOptions, enhance, measure
 from .khmer import spell_out
 from .khmer_test_set import SENTENCES
@@ -450,5 +450,30 @@ def run_listen(ctx: JobContext) -> dict:
     return {"test_id": test.id}
 
 
+def run_video(ctx: JobContext) -> dict:
+    """params: media_id, shape, waveform. The still picture was prepared when the job was made."""
+    frame = storage.frame_path(ctx.job.user_id, ctx.job.id)
+    try:
+        ctx.progress(0.01, "Opening the file")
+        asset = _source(ctx)
+        if not frame.exists():
+            raise EngineError("The picture for this video is gone. Make the video again.")
+        tmp = ctx.workdir / "out.mp4"
+        video.render(
+            storage.path_for(asset.storage_key), frame, tmp, shape=ctx.job.params["shape"], seconds=asset.duration_seconds,
+            waveform=ctx.job.params["waveform"], ai_generated=asset.ai_generated,
+            on_progress=lambda done: ctx.progress(0.02 + 0.95 * done, "Making the video"),
+        )  # fmt: skip
+        out = storage.add_file(
+            ctx.db, tmp, user_id=ctx.job.user_id, name=f"{_filename(asset.name.rsplit('.', 1)[0])}.mp4", source="video",
+            project_id=_own_project(ctx), ai_generated=asset.ai_generated, details={"original_id": asset.id},
+        )  # fmt: skip
+        ctx.usage("local", audio_seconds=asset.duration_seconds)
+        ctx.db.commit()
+    finally:
+        frame.unlink(missing_ok=True)
+    return {"media_id": out.id, "duration_seconds": out.duration_seconds}
+
+
 RUNNERS = {"tts": run_tts, "stt": run_stt, "enhance": run_enhance, "clone": run_clone, "design": run_design,
-           "change": run_change, "listen": run_listen}  # fmt: skip
+           "change": run_change, "listen": run_listen, "video": run_video}  # fmt: skip

@@ -1,10 +1,10 @@
 "use client";
 
-import { Download, FileText, Play, X } from "lucide-react";
+import { Download, FileText, FolderPlus, Play, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EFFECTS, type Edit, type EffectId, render, toWav } from "@/lib/khmer/audio";
-import { Button, IconButton, Slider, toast } from "../ui";
-import { type Clip, clip as newClip, ClipInput, save, useBlobUrl } from "./clip";
+import { EFFECTS, type Edit, type EffectId, render, silence, toWav } from "@/lib/khmer/audio";
+import { attempt, Button, IconButton, Select, Slider, toast } from "../ui";
+import { type Clip, clip as newClip, ClipInput, keep, save, useBlobUrl } from "./clip";
 
 const seconds = (n: number) => `${n.toFixed(1)} s`;
 const percent = (n: number) => `${Math.round(n * 100)}%`;
@@ -15,6 +15,7 @@ export function SoundPanel({ clip, onClip, onTranscribe }: { clip: Clip | null; 
   const [result, setResult] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [minutes, setMinutes] = useState(10);
   const key = useRef(0);
   const player = useRef<HTMLAudioElement>(null);
   const url = useBlobUrl(result);
@@ -43,6 +44,19 @@ export function SoundPanel({ clip, onClip, onTranscribe }: { clip: Clip | null; 
   return (
     <div className="space-y-5">
       <ClipInput clip={clip} onClip={onClip} onReading={setReading} disabled={busy} />
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-muted text-sm">No recording? Make rain, wind or waves on their own:</p>
+        <Select className="w-32" aria-label="Length" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+          {[1, 5, 10, 15, 30].map((m) => (
+            <option key={m} value={m}>
+              {m} min
+            </option>
+          ))}
+        </Select>
+        <Button disabled={busy || reading} onClick={() => onClip(newClip(`Sound, ${minutes} min`, silence(minutes * 60)))}>
+          Start empty
+        </Button>
+      </div>
       {clip && (
         <>
           <Wave audio={clip.audio} start={edit.start} end={edit.end} />
@@ -95,7 +109,10 @@ export function SoundPanel({ clip, onClip, onTranscribe }: { clip: Clip | null; 
             <Button disabled={busy || reading} onClick={() => make((a) => save(toWav(a), `${clip.name} edited.wav`))}>
               <Download className="size-4" aria-hidden /> Download WAV
             </Button>
-            <Button disabled={busy || reading} onClick={() => make((a) => onTranscribe(newClip(`${clip.name} edited`, a)))}>
+            <Button disabled={busy || reading} onClick={() => make((a) => attempt(() => keep(toWav(a), `${clip.name} edited`, clip.ai), "Saved to Media."))}>
+              <FolderPlus className="size-4" aria-hidden /> Save to Media
+            </Button>
+            <Button disabled={busy || reading} onClick={() => make((a) => onTranscribe(newClip(`${clip.name} edited`, a, clip.ai)))}>
               <FileText className="size-4" aria-hidden /> Transcribe this
             </Button>
           </div>

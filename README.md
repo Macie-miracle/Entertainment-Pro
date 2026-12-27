@@ -27,6 +27,8 @@ The first start downloads about 1.1 GB of speech models. Then open <http://local
 - **Voice design and voice changer:** describe a new voice, or put a recording in another one (ElevenLabs). Effects such as robot or telephone run on your server.
 - **Khmer listening test:** native speakers rate 50 fixed sentences for any Khmer voice.
 - **Audio clean-up:** noise, hum, wind, clipping, sharp S sounds, silences and loudness, with measurements before and after.
+- **Video maker:** a sound with your picture and a moving waveform becomes an MP4, wide, tall or square.
+- **Long results:** speech, sound and video of 10 minutes and more, with no plans, credits or locked features.
 - **Projects, media library and voice library** with search (Ctrl K).
 - **Model center:** connect providers, and see which languages really work and how each model is licensed.
 - **Developer API:** everything above over HTTP, documented at `/api/docs`.

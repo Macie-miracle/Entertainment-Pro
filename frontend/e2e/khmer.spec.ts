@@ -76,6 +76,22 @@ test("sound can be imported, trimmed and mixed without any model or microphone",
   expect(outside).toEqual([]);
 });
 
+test("ten minutes of sound can be made without a recording and kept in Media", async () => {
+  await page.getByRole("tab", { name: "Edit sound" }).click();
+  const panel = page.getByRole("tabpanel", { name: "Edit sound" });
+  await panel.getByRole("button", { name: "Start empty" }).click();
+  await panel.getByRole("button", { name: /rain/ }).click();
+  const file = await saved("Download WAV", panel);
+  expect(Number(probe(file, "format=duration"))).toBeCloseTo(600, 0);
+  const end = test.info().outputPath("end.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-ss", "595", "-i", file, end]);
+  expect(loudness(end)).toBeGreaterThan(-50);
+  await panel.getByRole("button", { name: "Save to Media" }).click();
+  await expect(page.getByText("Saved to Media.")).toBeVisible();
+  const media = await page.evaluate(async () => (await fetch("/api/v1/media")).json());
+  expect(media.items[0]).toMatchObject({ name: "Sound, 10 min edited.wav", ai_generated: false });
+});
+
 test("a denied microphone is explained and stops nothing", async () => {
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
@@ -84,7 +100,7 @@ test("a denied microphone is explained and stops nothing", async () => {
   const panel = page.getByRole("tabpanel", { name: "Transcribe" });
   await panel.getByRole("button", { name: "Record" }).click();
   await expect(page.getByText("The microphone isn't available")).toBeVisible();
-  await expect(panel.getByText("tone")).toBeVisible(); // what was imported is still there
+  await expect(panel.getByText("Sound, 10 min")).toBeVisible(); // what was imported is still there
 });
 
 test("the page is accessible and fits a phone", async () => {

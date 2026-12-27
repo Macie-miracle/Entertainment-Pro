@@ -106,15 +106,29 @@ def test_playlists_cannot_read_server_files(client, upload, tmp_path):
     assert upload(client, concat, "x.mp3").status_code == 422
 
 
-def test_size_and_quota_limits(client, upload, monkeypatch):
+def test_size_and_quota_limits(client, upload, tmp_path, monkeypatch):
     from app.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "storage_quota_mb", 0)
-    r = upload(client)
+    monkeypatch.setattr(get_settings(), "storage_quota_mb", 1)
+    r = upload(client, tone(tmp_path / "long.wav", 15))
     assert r.status_code == 422 and "storage is full" in r.json()["detail"]
     monkeypatch.setattr(get_settings(), "max_upload_mb", 0)
     assert upload(client).status_code == 413
     assert not list(get_settings().work_root.glob("upload-*"))
+
+
+def test_storage_is_only_limited_by_the_disk(client, upload, monkeypatch):
+    from app import storage
+
+    assert upload(client).status_code == 201
+    assert client.get("/api/v1/media").json()["quota_bytes"] is None
+    monkeypatch.setattr(storage, "_KEEP_FREE", 2**62)
+    r = upload(client)
+    assert r.status_code == 422 and "almost full" in r.json()["detail"]
+
+
+def test_speech_made_on_the_device_is_marked_as_ai(client, upload):
+    assert upload(client, source="tts").json()["ai_generated"] is True
 
 
 def test_browser_recording_without_a_duration_header(client, upload, tmp_path):

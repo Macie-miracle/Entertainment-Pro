@@ -4,6 +4,7 @@ import {
   AudioLines,
   Boxes,
   ChartNoAxesColumn,
+  Clapperboard,
   Code,
   Ear,
   FileAudio,
@@ -48,6 +49,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
       { href: "/transcribe", label: "Speech to text", icon: FileText },
       { href: "/changer", label: "Voice changer", icon: Repeat2 },
       { href: "/enhance", label: "Audio clean-up", icon: WandSparkles },
+      { href: "/video", label: "Video maker", icon: Clapperboard },
     ],
   },
   {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { api, downloadUrl, type Job, refresh, useApi } from "@/lib/api";
 import { FORMATS, KINDS, language, when } from "@/lib/format";
-import { PlayButton } from "./player";
+import { PlayButton, WatchButton } from "./player";
 import { attempt, Badge, Button, buttonClass, Loading, Notice } from "./ui";
 
 const isActive = (j: Job) => j.status === "queued" || j.status === "running";
@@ -61,9 +61,10 @@ function detail(j: Job): string {
 function JobRow({ job, showKind }: { job: Job; showKind: boolean }) {
   const { result } = job;
   const duration = result?.duration_seconds ?? result?.after?.duration_seconds ?? 0;
+  const Open = job.type === "video" ? WatchButton : PlayButton;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" aria-busy={isActive(job)}>
-      {result?.media_id && <PlayButton track={{ id: result.media_id, name: job.title, duration }} />}
+      {result?.media_id && <Open track={{ id: result.media_id, name: job.title, duration }} />}
       {result?.transcript_id && <FileText className="text-muted mx-2.5 size-5" aria-hidden />}
       <div className="min-w-0 flex-1 basis-48">
         <p className="truncate font-medium">{job.title}</p>
@@ -92,13 +93,14 @@ function JobRow({ job, showKind }: { job: Job; showKind: boolean }) {
           Open transcript
         </Link>
       )}
-      {result?.media_id && <DownloadMenu id={result.media_id} name={job.title} />}
+      {result?.media_id && <DownloadMenu id={result.media_id} name={job.title} video={job.type === "video"} />}
     </li>
   );
 }
 
-export function DownloadMenu({ id, name }: { id: string; name: string }) {
-  return <Menu label={`Download ${name}`} items={FORMATS.map((f) => ({ label: f.toUpperCase(), href: downloadUrl(id, f) }))} />;
+export function DownloadMenu({ id, name, video = false }: { id: string; name: string; video?: boolean }) {
+  const sounds = FORMATS.map((f) => ({ label: video ? `${f.toUpperCase()}, sound only` : f.toUpperCase(), href: downloadUrl(id, f) }));
+  return <Menu label={`Download ${name}`} items={video ? [{ label: "MP4 video", href: downloadUrl(id) }, ...sounds] : sounds} />;
 }
 
 /** A download button that opens a short list of formats. */

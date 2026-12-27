@@ -2,15 +2,16 @@
 
 import { Mic, Square, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { refresh, upload } from "@/lib/api";
 import { clock } from "@/lib/format";
 import { decode } from "@/lib/khmer/audio";
 import { useRecorder } from "../media-picker";
 import { Button, Notice, toast } from "../ui";
 
 /** A recording that lives in this page. It is not uploaded. */
-export type Clip = { id: number; name: string; audio: AudioBuffer };
+export type Clip = { id: number; name: string; audio: AudioBuffer; /** Spoken by a model, which stays marked when it is saved. */ ai: boolean };
 let made = 0;
-export const clip = (name: string, audio: AudioBuffer): Clip => ({ id: ++made, name, audio });
+export const clip = (name: string, audio: AudioBuffer, ai = false): Clip => ({ id: ++made, name, audio, ai });
 
 export function save(blob: Blob, name: string) {
   const a = document.createElement("a");
@@ -18,6 +19,12 @@ export function save(blob: Blob, name: string) {
   a.download = name.replace(/[\\/:*?"<>|]/g, "-");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+/** Puts a sound made on this page into the media library, where the other tools can use it. */
+export async function keep(wav: Blob, name: string, ai: boolean) {
+  await upload(new File([wav], `${name}.wav`, { type: "audio/wav" }), { source: ai ? "tts" : "upload" }, () => {});
+  await refresh("/media");
 }
 
 /** The address of a blob for as long as it is on screen. */

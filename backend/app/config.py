@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     allow_signup: bool = True
     session_days: int = 30
 
-    max_upload_mb: int = 200
-    storage_quota_mb: int = 2048
+    max_upload_mb: int = 1000
+    storage_quota_mb: int = 0  # for each person; 0 means as much as the disk holds
     max_tts_characters: int = 50_000
     max_audio_minutes: int = 180
     max_active_jobs: int = 20

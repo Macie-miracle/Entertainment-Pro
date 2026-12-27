@@ -96,7 +96,7 @@ class MediaAsset(Base):
     project_id: Mapped[str | None] = _project()
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[str] = mapped_column(String(16))  # audio | video
-    source: Mapped[str] = mapped_column(String(16))  # upload | recording | tts | enhance | change | design
+    source: Mapped[str] = mapped_column(String(16))  # upload | recording | tts | enhance | change | design | video
     storage_key: Mapped[str] = mapped_column(String(255), unique=True)
     format: Mapped[str] = mapped_column(String(16))
     size_bytes: Mapped[int] = mapped_column(Integer)
@@ -114,7 +114,7 @@ class Job(Base):
     id: Mapped[str] = _pk()
     user_id: Mapped[str] = _owner()
     project_id: Mapped[str | None] = _project()
-    type: Mapped[str] = mapped_column(String(16))  # tts | stt | enhance | clone | design | change | listen
+    type: Mapped[str] = mapped_column(String(16))  # tts | stt | enhance | clone | design | change | listen | video
     title: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(16), default="queued")
     stage: Mapped[str] = mapped_column(String(120), default="Waiting for a worker")

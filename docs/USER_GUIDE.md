@@ -4,9 +4,10 @@
 
 Open **Languages**. Nothing to sign up for, and nothing to pay.
 
-- **Read aloud.** Type Khmer text, press **Read aloud**, then play it or download a WAV. **Preview voice** plays a short sample. The first time, the voice downloads (109 MB).
+- **Read aloud.** Type up to 20,000 characters of Khmer text (about 30 minutes of speech), press **Read aloud**, then play it or download a WAV. **Preview voice** plays a short sample. Long texts take a while, roughly half as long as the finished speech, so keep the page open. The first time, the voice downloads (109 MB).
 - **Transcribe.** Import a file or press **Record**, then **Transcribe Khmer**. Correct the text and export TXT or SRT. The first time, the model downloads (282 MB). Recordings can last up to 30 minutes.
-- **Edit sound.** Trim, change the volume, and add rain, a bell, thunder, wind, waves or applause.
+- **Edit sound.** Trim, change the volume, and add rain, a bell, thunder, wind, waves or applause. Without a recording, choose a length up to 30 minutes and press **Start empty**.
+- **Save to Media** keeps the result in your library, where the other tools, such as the video maker, can use it.
 
 **Ready offline** means it works without internet from then on, also after closing the browser. Use the same browser, and open the app at `localhost` or over https. The microphone is only asked for when you press Record; everything else works without it.
 
@@ -48,6 +49,16 @@ With a cloud provider connected you also get speaker names and can list special 
 The original is never changed. **Reduce gently** keeps full quality and is safe for music. **Isolate the voice** is much stronger but keeps only speech, in mono and with less treble. Compare before and after with the two play buttons.
 
 Pick the loudness for where it will be published: −14 for streaming and social media, −16 for podcasts, −23 for television.
+
+## Video maker
+
+Turn any sound into an MP4: your picture or a plain color, with a moving waveform if you like. It runs on your own server and is free.
+
+1. Upload or record a sound, or take one **From library**, such as speech you generated. From a video, only the sound is used.
+2. Add a picture and pick the shape: wide, tall or square. The whole picture is shown, with the background color around it.
+3. Press **Make video**. It is as long as the sound, up to 3 hours. Ten minutes take a few minutes to make.
+
+It does not film or draw moving scenes from a description, and it does not add subtitles.
 
 ## Voice cloning
 

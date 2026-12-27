@@ -1,6 +1,6 @@
 FROM node:22-slim AS build
 WORKDIR /srv
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
 ARG BACKEND_URL=http://api:8000

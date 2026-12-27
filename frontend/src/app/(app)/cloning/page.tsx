@@ -93,6 +93,11 @@ function Record({ voice, onClose }: { voice: CustomVoice; onClose: () => void })
   const job = useJob(jobId);
   const working = jobId !== null && (!job || job.status === "queued" || job.status === "running");
   const path = `/custom-voices/clones/${voice.id}`;
+  /** A result about the old file must not stay next to the new one. */
+  const choose = (set: (m: Media | null) => void) => (m: Media | null) => {
+    set(m);
+    if (!working) setJobId(null);
+  };
   const sampleId = sample?.id;
   const consentId = consent?.id;
 
@@ -125,7 +130,7 @@ function Record({ voice, onClose }: { voice: CustomVoice; onClose: () => void })
           Upload a video, sound file or voice recording, or record now. Use about 30 seconds of only {voice.speaker_name}, in a quiet room. At least 10
           seconds of speech is needed.
         </p>
-        <MediaPicker value={sample} onChange={setSample} />
+        <MediaPicker value={sample} onChange={choose(setSample)} />
       </div>
       <div>
         <h2 className="font-semibold">2. Read the consent statement</h2>
@@ -136,7 +141,7 @@ function Record({ voice, onClose }: { voice: CustomVoice; onClose: () => void })
         <blockquote lang={voice.statement_language ?? "en"} className="panel mb-3 px-5 py-4 text-lg leading-relaxed">
           {voice.statement}
         </blockquote>
-        <MediaPicker value={consent} onChange={setConsent} library={false} />
+        <MediaPicker value={consent} onChange={choose(setConsent)} library={false} />
       </div>
       {problem && <Notice tone="bad">{problem}</Notice>}
       {jobId && <JobProgress job={job} />}

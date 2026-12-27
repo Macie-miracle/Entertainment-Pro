@@ -166,6 +166,7 @@ test("a voice is cloned only after its speaker reads the statement", async () =>
   const video = test.info().outputPath("statement.mov");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=176x144:r=10", "-i", speak("Bella", statement), "-shortest", video]);
   await page.getByRole("button", { name: "Change file" }).last().click();
+  await expect(page.getByText("don't sound like the same person")).toHaveCount(0);
   await page.locator("input[type=file]").last().setInputFiles(video);
   await expect(page.getByText("statement.mov")).toBeVisible();
   await make.click();

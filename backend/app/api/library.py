@@ -94,7 +94,7 @@ class MediaPage(BaseModel):
     items: list[MediaOut]
     total: int
     used_bytes: int
-    quota_bytes: int
+    quota_bytes: int | None = Field(description="None when only the disk sets the limit.")
 
 
 class MediaUpdate(BaseModel):
@@ -104,7 +104,7 @@ class MediaUpdate(BaseModel):
 
 @router.get("/media", tags=["Media"])
 def list_media(
-    user: CurrentUser, db: DB, q: str = "", source: Literal["upload", "recording", "tts", "enhance", "change", "design"] | None = None,
+    user: CurrentUser, db: DB, q: str = "", source: Literal["upload", "recording", "tts", "enhance", "change", "design", "video"] | None = None,
     project_id: str | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MediaPage:  # fmt: skip
     query = select(MediaAsset).where(MediaAsset.user_id == user.id)
@@ -125,7 +125,7 @@ def list_media(
 @router.post("/media", status_code=201, tags=["Media"])
 def upload(
     user: CurrentUser, db: DB, file: Annotated[UploadFile, File()], project_id: Annotated[str | None, Form()] = None,
-    source: Annotated[Literal["upload", "recording"], Form()] = "upload",
+    source: Annotated[Literal["upload", "recording", "tts"], Form(description="tts marks it as AI-generated.")] = "upload",
 ) -> MediaOut:  # fmt: skip
     check_project(db, project_id, user)
     limit = get_settings().max_upload_mb * 1024 * 1024
@@ -143,7 +143,8 @@ def upload(
         if info.duration > get_settings().max_audio_minutes * 60:
             raise HTTPException(413, f"This file is longer than {get_settings().max_audio_minutes} minutes.")
         name = re.sub(r"[\x00-\x1f/\\]", " ", file.filename or "").strip() or "Untitled"
-        asset = storage.add_file(db, tmp, user_id=user.id, name=name, source=source, project_id=project_id)
+        asset = storage.add_file(db, tmp, user_id=user.id, name=name, source=source, project_id=project_id,
+                                 ai_generated=source == "tts")  # fmt: skip
         db.commit()
     except audio.AudioError as e:
         raise HTTPException(422, str(e)) from None
@@ -192,6 +193,15 @@ def stream_media(media_id: str, user: CurrentUser, db: DB) -> FileResponse:
     """The audio for playback, as MP3. Supports range requests."""
     m = owned(db, MediaAsset, media_id, user)
     return FileResponse(_convert(m, "mp3"), media_type="audio/mpeg", headers=_SAFE)
+
+
+@router.get("/media/{media_id}/video", tags=["Media"], response_class=FileResponse)
+def watch_media(media_id: str, user: CurrentUser, db: DB) -> FileResponse:
+    """A video made in this app, for playback. Supports range requests."""
+    m = owned(db, MediaAsset, media_id, user)
+    if m.source != "video":
+        raise HTTPException(404, "Not found.")
+    return FileResponse(storage.path_for(m.storage_key), media_type="video/mp4", headers=_SAFE)
 
 
 @router.get("/media/{media_id}/peaks", tags=["Media"])

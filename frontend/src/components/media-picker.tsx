@@ -197,7 +197,7 @@ export function MediaPicker({
       ) : (
         <>
           <p className="font-medium">Drop an audio or video file here</p>
-          <p className="text-muted mt-1 mb-4 text-sm">MP3, WAV, M4A, MP4, MOV and all other common formats, up to 200 MB</p>
+          <p className="text-muted mt-1 mb-4 text-sm">MP3, WAV, M4A, MP4, MOV and all other common formats, up to 1 GB and 3 hours</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button onClick={() => input.current?.click()}>
               <Upload className="size-4" aria-hidden /> Upload

@@ -38,6 +38,10 @@ Browser ──> web (Next.js, port 3000) ──/api──> api (FastAPI) ──>
 
 **Number reading exists twice:** `services/khmer.py` and `lib/khmer/text.ts`, because the browser has to do it offline. Both are checked against `backend/tests/khmer_readings.json`. Change them together.
 
+**Free by default.** The app has no plans, credits or locked features. Storage is limited only by the disk unless `VE_STORAGE_QUOTA_MB` is set. The monthly cloud limit is not a lock: it protects people from their own provider's bill.
+
+**The video's picture is prepared when the job is made** (`services/video.py`): it is checked, fitted and stored as one PNG in the person's media folder, and deleted when the job ends. FFmpeg then repeats that one still, which is what makes long videos quick.
+
 ## Cloned voices
 
 A `custom_voices` row starts as a draft with a statement and a random code. The `clone` job (`run_clone`) checks, in this order: enough clean speech from one person, the words and the code in the statement, and that both recordings come from the same speaker. Only then does it make the voice. `is_usable` reads the row again before every piece of speech, which is why withdrawing also stops running jobs. `withdraw` turns the voice off first and then deletes the recordings and the provider's copy; if the provider cannot be reached, `external_id` stays set so it can be tried again. Cloned voices are never picked automatically.

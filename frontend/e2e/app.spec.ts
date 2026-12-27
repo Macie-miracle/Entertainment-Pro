@@ -103,6 +103,29 @@ test("a microphone recording can be cleaned up", async () => {
   await expect(table.getByRole("row", { name: /Loudness/ })).toContainText("LUFS");
 });
 
+test("a sound and a picture become a video that plays", async () => {
+  const picture = test.info().outputPath("cover.png");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=teal:s=800x600", "-frames:v", "1", picture]);
+  await page.getByRole("link", { name: "Video maker" }).click();
+  await page.getByRole("button", { name: "From library" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Welcome to the studio/ }).click();
+  await page.getByLabel("Picture file").setInputFiles(picture);
+  await expect(page.getByAltText("Your picture")).toBeVisible();
+  await page.getByLabel("Shape").selectOption("portrait");
+  await page.getByRole("button", { name: /^Make video/ }).click();
+  const watch = page.getByRole("main").getByRole("button", { name: /^Watch/ });
+  await expect(watch).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("main").getByLabel(/^Download/).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "MP4 video" }).click();
+  const file = await (await download).path();
+  const size = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", file]);
+  expect(size.toString().trim()).toBe("1080,1920");
+  await watch.click();
+  await expect.poll(() => page.locator("dialog video").evaluate((v: HTMLVideoElement) => v.currentTime * v.videoWidth)).toBeGreaterThan(300);
+  await page.getByRole("button", { name: "Close" }).click();
+});
+
 /** Speech from a built-in voice, which stands in for a real person. */
 function speak(voice: string, text: string): string {
   const file = test.info().outputPath(`${voice}-${text.length}.wav`);
@@ -247,7 +270,7 @@ for (const theme of ["light", "dark"]) {
   test(`every page is accessible in ${theme} mode`, async () => {
     await page.evaluate((t) => localStorage.setItem("theme", t), theme);
     const failures: string[] = [];
-    for (const url of ["/", "/languages", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+    for (const url of ["/", "/languages", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/video", "/projects", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
       await page.goto(url);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -261,7 +284,7 @@ for (const theme of ["light", "dark"]) {
 test("nothing overflows on a phone", async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   const wide: string[] = [];
-  for (const url of ["/", "/languages", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
+  for (const url of ["/", "/languages", "/speech", "/transcribe", "/changer", "/cloning", "/design", "/listening", "/enhance", "/video", "/media", "/voices", "/models", "/usage", "/developer", "/settings", transcript]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");

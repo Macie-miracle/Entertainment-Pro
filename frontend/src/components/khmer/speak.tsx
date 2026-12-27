@@ -1,20 +1,20 @@
 "use client";
 
-import { Download, Play, SlidersHorizontal } from "lucide-react";
+import { Download, FolderPlus, Play, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { count } from "@/lib/format";
 import { toWav } from "@/lib/khmer/audio";
 import { type Made, speak } from "@/lib/khmer/engine";
-import { Button, Field, Notice, toast } from "../ui";
-import { type Clip, clip, MadeBy, save, useBlobUrl } from "./clip";
+import { attempt, Button, Field, Notice, toast } from "../ui";
+import { type Clip, clip, keep, MadeBy, save, useBlobUrl } from "./clip";
 import { chosen, type Engines } from "./engines";
 
 const SAMPLE = "សួស្តី! នេះជាសំឡេងអានអត្ថបទភាសាខ្មែរ។";
-const LIMIT = 5000;
+const LIMIT = 20_000;
 
 export function SpeakPanel({ engines, onEdit }: { engines: Engines; onEdit: (c: Clip) => void }) {
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState<"speak" | "preview" | null>(null);
+  const [busy, setBusy] = useState<"speak" | "preview" | "keep" | null>(null);
   const [done, setDone] = useState(0);
   const [problem, setProblem] = useState("");
   const [made, setMade] = useState<(Made & { audio: AudioBuffer; wav: Blob }) | null>(null);
@@ -52,6 +52,7 @@ export function SpeakPanel({ engines, onEdit }: { engines: Engines; onEdit: (c: 
     setBusy(null);
   }
 
+  const name = `Khmer speech${made?.attribution ? ` - ${made.attribution}` : ""}`;
   return (
     <div className="space-y-4">
       <Field label="Khmer text" hint={`${count(text.length)} of ${count(LIMIT)} characters. Numbers, dates and prices are read in Khmer words.`}>
@@ -75,7 +76,19 @@ export function SpeakPanel({ engines, onEdit }: { engines: Engines; onEdit: (c: 
             <Button size="sm" onClick={() => save(made.wav, `khmer-speech${made.attribution ? ` - ${made.attribution}` : ""}.wav`)}>
               <Download className="size-4" aria-hidden /> Download WAV
             </Button>
-            <Button size="sm" onClick={() => onEdit(clip(`Khmer speech${made.attribution ? ` - ${made.attribution}` : ""}`, made.audio))}>
+            <Button
+              size="sm"
+              busy={busy === "keep"}
+              disabled={busy !== null}
+              onClick={async () => {
+                setBusy("keep");
+                await attempt(() => keep(made.wav, name, true), "Saved to Media.");
+                setBusy(null);
+              }}
+            >
+              <FolderPlus className="size-4" aria-hidden /> Save to Media
+            </Button>
+            <Button size="sm" onClick={() => onEdit(clip(name, made.audio, true))}>
               <SlidersHorizontal className="size-4" aria-hidden /> Edit sound
             </Button>
           </div>

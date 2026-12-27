@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-_SAFE_INPUT = [
+SAFE_INPUT = [
     "-protocol_whitelist", "file,pipe",
     # mov also covers MP4, M4A and 3GP; asf is WMA and WMV; mpeg is MPG and VOB.
     "-format_whitelist",
@@ -40,7 +40,7 @@ class Probe:
     channels: int
 
 
-def _run(cmd: list[str], timeout: float = 1800, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+def run(cmd: list[str], timeout: float = 1800, stdin: bytes | None = None) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(cmd, input=stdin, capture_output=True, timeout=timeout, check=True)  # noqa: S603
     except subprocess.TimeoutExpired as e:
@@ -50,7 +50,7 @@ def _run(cmd: list[str], timeout: float = 1800, stdin: bytes | None = None) -> s
 
 
 def probe(path: Path) -> Probe:
-    out = _run(["ffprobe", "-v", "error", *_SAFE_INPUT, "-show_format", "-show_streams", "-of", "json", str(path)], 60)
+    out = run(["ffprobe", "-v", "error", *SAFE_INPUT, "-show_format", "-show_streams", "-of", "json", str(path)], 60)
     data = json.loads(out.stdout)
     audio = next((s for s in data.get("streams", []) if s.get("codec_type") == "audio"), None)
     if audio is None:
@@ -73,14 +73,14 @@ def probe(path: Path) -> Probe:
 
 def is_labelled_ai(path: Path) -> bool:
     """True for files this app generated, also after they were downloaded and uploaded again."""
-    out = _run(["ffprobe", "-v", "error", *_SAFE_INPUT, "-show_entries", "format_tags:stream_tags", "-of", "json",
+    out = run(["ffprobe", "-v", "error", *SAFE_INPUT, "-show_entries", "format_tags:stream_tags", "-of", "json",
                 str(path)], 60)  # fmt: skip
     return AI_DISCLOSURE in out.stdout.decode(errors="replace")
 
 
 def _decoded_duration(path: Path) -> float:
-    out = _run(
-        ["ffmpeg", "-v", "error", *_SAFE_INPUT, "-i", str(path), "-map", "0:a:0", "-f", "null",
+    out = run(
+        ["ffmpeg", "-v", "error", *SAFE_INPUT, "-i", str(path), "-map", "0:a:0", "-f", "null",
          "-progress", "pipe:1", "-"], 600,
     )  # fmt: skip
     times = re.findall(rb"out_time_us=(\d+)", out.stdout)
@@ -90,8 +90,8 @@ def _decoded_duration(path: Path) -> float:
 
 
 def decode_mono(path: Path, sample_rate: int) -> np.ndarray:
-    out = _run(
-        ["ffmpeg", "-v", "error", *_SAFE_INPUT, "-i", str(path), "-map", "0:a:0", "-ac", "1",
+    out = run(
+        ["ffmpeg", "-v", "error", *SAFE_INPUT, "-i", str(path), "-map", "0:a:0", "-ac", "1",
          "-ar", str(sample_rate), "-f", "f32le", "-"]
     )  # fmt: skip
     return np.frombuffer(out.stdout, dtype=np.float32)
@@ -99,8 +99,8 @@ def decode_mono(path: Path, sample_rate: int) -> np.ndarray:
 
 def decode_bytes(data: bytes, sample_rate: int) -> np.ndarray:
     """Decode a provider's audio response."""
-    out = _run(
-        ["ffmpeg", "-v", "error", *_SAFE_INPUT, "-i", "pipe:0", "-ac", "1", "-ar", str(sample_rate),
+    out = run(
+        ["ffmpeg", "-v", "error", *SAFE_INPUT, "-i", "pipe:0", "-ac", "1", "-ar", str(sample_rate),
          "-f", "f32le", "-"], 300, data,
     )  # fmt: skip
     return np.frombuffer(out.stdout, dtype=np.float32)
@@ -109,14 +109,14 @@ def decode_bytes(data: bytes, sample_rate: int) -> np.ndarray:
 def resample(samples: np.ndarray, src: int, dst: int) -> np.ndarray:
     if src == dst:
         return samples
-    out = _run(
+    out = run(
         ["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(src), "-ac", "1", "-i", "pipe:0",
          "-ar", str(dst), "-f", "f32le", "-"], 300, samples.astype(np.float32).tobytes(),
     )  # fmt: skip
     return np.frombuffer(out.stdout, dtype=np.float32)
 
 
-def _disclosure(ai_generated: bool) -> list[str]:
+def disclosure(ai_generated: bool) -> list[str]:
     return ["-metadata", f"comment={AI_DISCLOSURE}"] if ai_generated else []
 
 
@@ -129,16 +129,16 @@ def write_samples(
     # Catches the occasional over-full-scale peak instead of clipping it.
     filters.append("alimiter=limit=0.97:level=false")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    _run(
+    run(
         ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(sample_rate), "-ac", "1", "-i", "pipe:0",
-         "-af", ",".join(filters), "-ar", str(sample_rate), *_disclosure(True), *FORMATS[fmt]["args"], str(dest)],
+         "-af", ",".join(filters), "-ar", str(sample_rate), *disclosure(True), *FORMATS[fmt]["args"], str(dest)],
         stdin=samples.astype(np.float32).tobytes(),
     )  # fmt: skip
 
 
 def write_raw_wav(samples: np.ndarray, sample_rate: int, dest: Path) -> None:
     """An untouched intermediate file, in 32-bit float so nothing is rounded or limited."""
-    _run(
+    run(
         ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(sample_rate), "-ac", "1", "-i", "pipe:0",
          "-c:a", "pcm_f32le", str(dest)],
         stdin=samples.astype(np.float32).tobytes(),
@@ -150,17 +150,17 @@ def convert(
     ai_generated: bool = False,
 ) -> None:  # fmt: skip
     dest.parent.mkdir(parents=True, exist_ok=True)
-    _run(
-        ["ffmpeg", "-v", "error", "-y", *_SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-vn",
+    run(
+        ["ffmpeg", "-v", "error", "-y", *SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-vn",
          *(["-af", filters] if filters else []), *(["-ar", str(sample_rate)] if sample_rate else []),
-         *_disclosure(ai_generated), *FORMATS[fmt]["args"], str(dest)]
+         *disclosure(ai_generated), *FORMATS[fmt]["args"], str(dest)]
     )  # fmt: skip
 
 
 def run_filter_report(src: Path, filters: str) -> str:
     """Run a measuring filter and return what it logged."""
-    out = _run(
-        ["ffmpeg", "-hide_banner", "-nostats", *_SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-af", filters,
+    out = run(
+        ["ffmpeg", "-hide_banner", "-nostats", *SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-af", filters,
          "-f", "null", "-"]
     )  # fmt: skip
     return out.stderr.decode(errors="replace")

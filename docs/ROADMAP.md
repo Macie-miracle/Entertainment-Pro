@@ -17,6 +17,7 @@ Based on the Vocal Expert AI master prompt. A feature counts as finished only wh
 
 **Taken early from later phases**
 - [x] Audio clean-up with measurements before and after
+- [x] Video maker: a sound with a picture or color and a moving waveform, as MP4
 - [x] Developer API with keys and a reference
 - [x] Administration dashboard
 
@@ -33,7 +34,7 @@ Based on the Vocal Expert AI master prompt. A feature counts as finished only wh
 ## Missing from the finished modules
 
 - **Khmer has not been tested with a live cloud account, nor rated by native speakers.**
-- The Khmer tools keep their results in the page until they are downloaded. They are not saved to the media library.
+- The Khmer tools keep their results in the page until they are downloaded or saved to Media.
 - Text to speech: streaming while it is made, batches, voice stability control, whispering, ready-made presets.
 - Speech to text: live transcription, word timing in the editor, PDF export, summaries, action items, keywords, translation. Telling speakers apart needs a cloud provider.
 - Voices: professional cloning, versions of a voice, changing a voice live or many files at once. Voice design, the voice changer and Khmer cloning have not been tried with a live ElevenLabs account.
@@ -55,7 +56,7 @@ Each phase is finished when its criteria are met.
 - Agent builder with knowledge bases and live voice, first as a website widget.
 
 **3. Multimedia**
-- Images, video, avatars and lip sync through providers. Real faces need consent.
+- Images, AI video, avatars and lip sync through providers. Real faces need consent.
 
 **4. Business**
 - Plans, credits and invoices through Stripe and PayPal, then ABA Pay and KHQR once a merchant account is approved.

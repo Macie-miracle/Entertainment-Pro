@@ -1,11 +1,11 @@
 "use client";
 
-import { Pause, Play, X } from "lucide-react";
+import { MonitorPlay, Pause, Play, X } from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
-import { streamUrl, useApi } from "@/lib/api";
+import { streamUrl, useApi, videoUrl } from "@/lib/api";
 import { clock } from "@/lib/format";
-import { IconButton, toast } from "./ui";
+import { Dialog, IconButton, toast } from "./ui";
 
 type Track = { id: string; name: string; duration: number };
 type Player = {
@@ -161,5 +161,27 @@ export function PlayButton({ track, className = "" }: { track: Track; className?
     <IconButton label={`${on ? "Pause" : "Play"} ${track.name}`} className={className} onClick={() => p.toggle(track)}>
       {on ? <Pause className="text-accent size-5 fill-current" /> : <Play className="text-accent size-5 fill-current" />}
     </IconButton>
+  );
+}
+
+/** Opens a video made in this app and plays it. */
+export function WatchButton({ track }: { track: Track }) {
+  const p = usePlayer();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton
+        label={`Watch ${track.name}`}
+        onClick={() => {
+          p.close();
+          setOpen(true);
+        }}
+      >
+        <MonitorPlay className="text-accent size-5" />
+      </IconButton>
+      <Dialog title={track.name} open={open} onClose={() => setOpen(false)}>
+        <video controls autoPlay src={videoUrl(track.id)} aria-label={track.name} className="max-h-[70dvh] w-full rounded-lg bg-black" />
+      </Dialog>
+    </>
   );
 }

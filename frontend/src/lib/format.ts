@@ -20,8 +20,8 @@ export const LANGUAGES: Record<string, string> = {
 export const language = (code: string) => LANGUAGES[code] ?? code;
 
 export const PROVIDERS: Record<ProviderId, string> = { local: "On this server", azure: "Azure AI Speech", elevenlabs: "ElevenLabs" };
-export const KINDS: Record<string, string> = { tts: "Text to speech", stt: "Speech to text", enhance: "Audio clean-up", clone: "Voice cloning", design: "Voice design", change: "Voice changer", listen: "Listening test" };
-export const SOURCES: Record<string, string> = { upload: "Uploaded", recording: "Recorded", tts: "Generated speech", enhance: "Cleaned up", change: "Changed voice", design: "Voice preview" };
+export const KINDS: Record<string, string> = { tts: "Text to speech", stt: "Speech to text", enhance: "Audio clean-up", clone: "Voice cloning", design: "Voice design", change: "Voice changer", listen: "Listening test", video: "Video maker" };
+export const SOURCES: Record<string, string> = { upload: "Uploaded", recording: "Recorded", tts: "Generated speech", enhance: "Cleaned up", change: "Changed voice", design: "Voice preview", video: "Made video" };
 export const FORMATS = ["mp3", "wav", "aac", "flac", "ogg"] as const;
 
 export function clock(seconds: number): string {
@@ -36,6 +36,9 @@ export function bytes(n: number): string {
   if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
+
+/** "1.2 GB of 2.0 GB", or only what is used when nothing but the disk sets a limit. */
+export const storage = (m: { used_bytes: number; quota_bytes: number | null }) => bytes(m.used_bytes) + (m.quota_bytes === null ? "" : ` of ${bytes(m.quota_bytes)}`);
 
 export const money = (n: number) => (n > 0 && n < 0.01 ? "less than $0.01" : `$${n.toFixed(2)}`);
 /** "for less than $0.01", "for about $0.25" */

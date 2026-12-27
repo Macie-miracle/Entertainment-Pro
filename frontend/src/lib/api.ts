@@ -52,6 +52,21 @@ export function upload(file: File, fields: Record<string, string>, onProgress: (
   });
 }
 
+export async function createVideo(fields: Record<string, string>, picture: Blob | null): Promise<Job> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  if (picture) form.set("picture", picture, "picture.png");
+  let r: Response;
+  try {
+    r = await fetch(`${BASE}/video`, { method: "POST", headers: HEADERS, body: form });
+  } catch {
+    throw new ApiError("You seem to be offline. Check your connection and try again.", 0);
+  }
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw toError(r.status, data);
+  return data as Job;
+}
+
 export function useApi<T>(path: string | null, options?: SWRConfiguration<T, ApiError>) {
   return useSWR<T, ApiError>(path, (p: string) => api<T>(p), { shouldRetryOnError: false, ...options });
 }
@@ -63,6 +78,8 @@ export function refresh(...prefixes: string[]) {
 
 export const streamUrl = (id: string) => `${BASE}/media/${id}/stream`;
 export const downloadUrl = (id: string, format = "original") => `${BASE}/media/${id}/download?format=${format}`;
+/** Only for videos made in this app. */
+export const videoUrl = (id: string) => `${BASE}/media/${id}/video`;
 export const exportUrl = (id: string, format: string) => `${BASE}/transcripts/${id}/export?format=${format}`;
 
 export type User = { id: string; email: string; name: string; role: "user" | "admin"; is_active: boolean; cloud_budget_usd: number; created_at: string };
@@ -71,14 +88,14 @@ export type Media = {
   project_id: string | null;
   name: string;
   kind: "audio" | "video";
-  source: "upload" | "recording" | "tts" | "enhance" | "change" | "design";
+  source: "upload" | "recording" | "tts" | "enhance" | "change" | "design" | "video";
   format: string;
   size_bytes: number;
   duration_seconds: number;
   ai_generated: boolean;
   created_at: string;
 };
-export type MediaPage = { items: Media[]; total: number; used_bytes: number; quota_bytes: number };
+export type MediaPage = { items: Media[]; total: number; used_bytes: number; quota_bytes: number | null };
 export type Project = { id: string; name: string; description: string; created_at: string; updated_at: string; media_count: number; transcript_count: number };
 export type Voice = {
   id: string;
@@ -108,7 +125,7 @@ export type Measurements = {
 };
 export type Job = {
   id: string;
-  type: "tts" | "stt" | "enhance" | "clone" | "design" | "change" | "listen";
+  type: "tts" | "stt" | "enhance" | "clone" | "design" | "change" | "listen" | "video";
   title: string;
   status: "queued" | "running" | "succeeded" | "failed" | "canceled";
   stage: string;

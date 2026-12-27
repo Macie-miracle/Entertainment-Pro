@@ -54,9 +54,9 @@ Set these in `backend/.env` or the environment. With Docker, add new ones under 
 | `VE_MODELS_DIR` | `models` in the data folder | Speech models |
 | `VE_COOKIE_SECURE` | `false` | Set to `true` behind HTTPS |
 | `VE_ALLOW_SIGNUP` | `true` | Whether new people can create accounts |
-| `VE_MAX_UPLOAD_MB` | `200` | Largest upload |
+| `VE_MAX_UPLOAD_MB` | `1000` | Largest upload. The web app itself stops at 1 GB. |
 | `VE_MAX_AUDIO_MINUTES` | `180` | Longest upload |
-| `VE_STORAGE_QUOTA_MB` | `2048` | Storage for each person |
+| `VE_STORAGE_QUOTA_MB` | `0` | Storage for each person. `0` means no limit: only the disk counts, and 500 MB of it stays free. Set one when strangers can sign up. |
 | `VE_MAX_TTS_CHARACTERS` | `50000` | Longest script |
 | `VE_MAX_ACTIVE_JOBS` | `20` | Waiting and running jobs for each person |
 | `VE_DEFAULT_CLOUD_BUDGET_USD` | `5` | Monthly cloud limit for new accounts |
@@ -67,7 +67,7 @@ Set these in `backend/.env` or the environment. With Docker, add new ones under 
 
 ## Going live
 
-1. Put a reverse proxy with HTTPS (Caddy, nginx or a cloud load balancer) in front of port 3000. Allow request bodies of 200 MB and responses that take up to 10 minutes.
+1. Put a reverse proxy with HTTPS (Caddy, nginx or a cloud load balancer) in front of port 3000. Allow request bodies of 1 GB and responses that take up to 10 minutes.
 2. Set `VE_COOKIE_SECURE=true`.
 3. Decide on `VE_ALLOW_SIGNUP`. There is no email verification yet, so leave it off unless everyone who can reach the address may have an account.
 4. Set up the backups below.

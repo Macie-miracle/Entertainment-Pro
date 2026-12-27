@@ -15,6 +15,9 @@ export async function decode(data: ArrayBuffer, rate = RATE): Promise<AudioBuffe
   return audio;
 }
 
+/** Nothing to hear yet: the start for a sound made only of effects. */
+export const silence = (seconds: number) => new AudioBuffer({ length: Math.ceil(seconds * RATE), numberOfChannels: 1, sampleRate: RATE });
+
 export function fromSamples(parts: Float32Array[], rate: number, pause = 0.25): AudioBuffer {
   const gap = Math.round(pause * rate);
   const length = parts.reduce((n, p) => n + p.length, 0) + gap * Math.max(0, parts.length - 1);

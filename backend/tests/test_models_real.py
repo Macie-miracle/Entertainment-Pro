@@ -100,7 +100,10 @@ SAMPLE = (
 )
 
 
-def test_cloning_needs_the_speaker_and_then_works(client, tmp_path):
+CODE = "71539"
+
+
+def test_cloning_needs_the_speaker_and_then_works(client, tmp_path, monkeypatch):
     """Two built-in voices stand in for two people, so no real person's voice is needed."""
     from app import audio
     from app.engines import local
@@ -110,6 +113,10 @@ def test_cloning_needs_the_speaker_and_then_works(client, tmp_path):
     from .conftest import drain
 
     voices = {v.name: v for v in local.voices() if v.languages == ("en",)}
+    # Codes are random, and the transcriber drops a digit from some of them when a built-in voice reads them (67516 was
+    # heard as 6516). A person records again; here the code is fixed, so the result doesn't depend on the draw.
+    digits = iter(CODE)
+    monkeypatch.setattr("app.services.voices.secrets.choice", lambda _: next(digits))
 
     def record(name, text):
         f = tmp_path / "r.wav"

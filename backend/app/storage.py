@@ -12,6 +12,8 @@ from . import audio
 from .config import get_settings
 from .models import MediaAsset, new_id
 
+_KEEP_FREE = 500 * 1024 * 1024  # a completely full disk would also stop the database
+
 
 def path_for(key: str) -> Path:
     return get_settings().media_root / key
@@ -21,16 +23,25 @@ def used_bytes(db: Session, user_id: str) -> int:
     return db.scalar(select(func.coalesce(func.sum(MediaAsset.size_bytes), 0)).where(MediaAsset.user_id == user_id))
 
 
-def quota_bytes() -> int:
-    return get_settings().storage_quota_mb * 1024 * 1024
+def quota_bytes() -> int | None:
+    """What each person may store. None when only the disk sets the limit."""
+    return get_settings().storage_quota_mb * 1024 * 1024 or None
+
+
+def frame_path(user_id: str, job_id: str) -> Path:
+    """The still picture for a video that is waiting to be made. Beside the person's media, so it is deleted with it."""
+    return get_settings().media_root / user_id / "frames" / f"{job_id}.png"
 
 
 def add_file(db: Session, tmp: Path, *, user_id: str, name: str, source: str, project_id: str | None = None,
              ai_generated: bool = False, details: dict | None = None) -> MediaAsset:  # fmt: skip
     """Move a finished file into the library. Raises AudioError when it isn't playable media."""
     info = audio.probe(tmp)
-    if used_bytes(db, user_id) + tmp.stat().st_size > quota_bytes():
+    quota = quota_bytes()
+    if quota is not None and used_bytes(db, user_id) + tmp.stat().st_size > quota:
         raise audio.AudioError("Your storage is full. Delete some files from the media library and try again.")
+    if shutil.disk_usage(get_settings().data_dir).free < _KEEP_FREE:
+        raise audio.AudioError("The disk this app runs on is almost full. Free up some space and try again.")
     asset_id = new_id()
     key = f"{user_id}/{asset_id}/original"
     dest = path_for(key)

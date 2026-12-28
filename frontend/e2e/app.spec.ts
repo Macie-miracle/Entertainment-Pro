@@ -162,36 +162,49 @@ test("a voice is cloned only after its speaker reads the statement", async () =>
   await page.getByLabel("Speaker's full name").fill("Bella Kim");
   await page.getByLabel("Name for the voice").fill("Bella copy");
   await page.getByRole("button", { name: "Get the consent statement" }).click();
-  const statement = await page.locator("blockquote").innerText();
-  expect(statement).toContain("Bella Kim");
+  const quote = page.locator("blockquote");
+  await expect(quote).toContainText("Bella Kim");
+  // The statement can be swapped for a Khmer one and back. Each has its own code words.
+  const first = await quote.innerText();
+  await page.getByRole("button", { name: "Read it in Khmer instead" }).click();
+  await expect(quote).toContainText("ខ្ញុំឈ្មោះ Bella Kim");
+  await page.getByRole("button", { name: "Read it in English instead" }).click();
+  await expect(quote).toContainText("My name is Bella Kim");
+  const statement = await quote.innerText();
+  expect(statement).not.toBe(first);
   const sample = "The quick brown fox walked slowly along the river while the morning sun was rising. Every day we learn something new about the people around us, and that makes life interesting. Later we sat down and talked.";
-  await page.locator("input[type=file]").first().setInputFiles(speak("Bella", sample));
+  await page.locator("input[type=file]").last().setInputFiles([speak("Bella", sample), speak("Bella", `${sample} And then we went home.`)]);
+  await expect(page.getByRole("button", { name: /^Remove Bella/ })).toHaveCount(2);
 
   const make = page.getByRole("button", { name: /Check consent/ });
   // A muted microphone is noticed while recording, and nothing silent is handed over.
   const quiet = test.info().outputPath("quiet.wav");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "aevalsrc=exprs=0:duration=6", quiet]);
   await microphone(quiet);
-  await page.getByRole("button", { name: "Record" }).click();
+  await page.getByRole("button", { name: "Record" }).first().click();
   await expect(page.getByText("No sound is coming from your microphone")).toBeVisible();
   await page.getByRole("button", { name: "Stop and use" }).click();
   await expect(page.getByText("Nothing was recorded")).toBeVisible();
 
   const wrong = speak("Michael", statement);
   await microphone(wrong);
-  await page.getByRole("button", { name: "Record" }).click();
+  await page.getByRole("button", { name: "Record" }).first().click();
   await page.waitForTimeout((seconds(wrong) + 1) * 1000);
   await page.getByRole("button", { name: "Stop and use" }).click();
   await make.click();
-  await expect(page.getByText("don't sound like the same person")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("doesn't sound like the same person")).toBeVisible({ timeout: 60_000 });
 
   // The statement can also be a video, like one from a phone.
   const video = test.info().outputPath("statement.mov");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=176x144:r=10", "-i", speak("Bella", statement), "-shortest", video]);
-  await page.getByRole("button", { name: "Change file" }).last().click();
-  await expect(page.getByText("don't sound like the same person")).toHaveCount(0);
-  await page.locator("input[type=file]").last().setInputFiles(video);
+  await page.getByRole("button", { name: "Change file" }).click();
+  await expect(page.getByText("doesn't sound like the same person")).toHaveCount(0);
+  await page.locator("input[type=file]").first().setInputFiles(video);
   await expect(page.getByText("statement.mov")).toBeVisible();
+  // The same video in both steps is noticed.
+  await page.locator("input[type=file]").setInputFiles(video);
+  await expect(page.getByText("the same file as in step 1")).toBeVisible();
+  await page.getByRole("button", { name: "Remove statement.mov" }).click();
   await make.click();
   const row = page.getByRole("listitem").filter({ hasText: "Bella copy" });
   await expect(row).toContainText("Bella Kim agreed", { timeout: 90_000 });

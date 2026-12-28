@@ -15,7 +15,7 @@ cp .env.example .env    # then fill in the two values
 docker compose up --build
 ```
 
-The first start downloads about 1.1 GB of speech models. Then open <http://localhost:3000> and create an account. To run it without Docker, see [Installing](docs/INSTALL.md).
+The first start downloads about 1.4 GB of speech models. Then open <http://localhost:3000> and create an account. To run it without Docker, see [Installing](docs/INSTALL.md).
 
 ## What it does
 
@@ -23,7 +23,7 @@ The first start downloads about 1.1 GB of speech models. Then open <http://local
 - **Speech to text:** audio, video or a microphone recording. Edit the transcript next to its audio, then export TXT, DOCX, SRT, VTT, CSV or JSON.
 - **Khmer, free and offline:** the Languages page reads Khmer aloud, transcribes it into text and subtitles, and trims and mixes sound, with nothing to sign up for. Free cloud services are optional.
 - **Khmer reading:** numbers, dates, money, times and abbreviations are written out in Khmer words first, and shown before you pay.
-- **Voice cloning:** only after the speaker reads a consent statement aloud and passes three checks. English on your own server, every language with ElevenLabs. Speakers can withdraw at any time.
+- **Voice cloning:** only after the speaker reads a consent statement aloud, in English or Khmer, and passes three checks. One recording is enough, and other people in extra ones are left out. English on your own server, every language with ElevenLabs. Speakers can withdraw at any time.
 - **Voice design and voice changer:** describe a new voice, or put a recording in another one (ElevenLabs). Effects such as robot or telephone run on your server.
 - **Khmer listening test:** native speakers rate 50 fixed sentences for any Khmer voice.
 - **Audio clean-up:** noise, hum, wind, clipping, sharp S sounds, silences and loudness, with measurements before and after.

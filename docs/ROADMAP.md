@@ -23,7 +23,7 @@ Based on the Vocal Expert AI master prompt. A feature counts as finished only wh
 
 **Khmer and advanced voice** (built, two criteria still open)
 - [x] Khmer numbers, dates, money, times and mixed Khmer and English, with a fixed test set
-- [x] Voice cloning with verified consent, withdrawal by the speaker, and a likeness score
+- [x] Voice cloning with verified consent in English or Khmer, from one recording or several, withdrawal by the speaker, and a likeness score
 - [x] Voice design from a description, with previews
 - [x] Voice changer: ElevenLabs voices, and effects on the server
 - [x] Khmer listening test with 50 fixed sentences

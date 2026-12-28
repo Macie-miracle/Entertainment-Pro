@@ -156,7 +156,7 @@ export type CustomVoice = {
   statement: string | null;
   statement_language: string | null;
   speaker_token: string | null;
-  checks: { samples_seconds: number; signal_to_noise_db: number | null; statement_match: number; speaker_match: number; similarity: number | null } | null;
+  checks: { samples_seconds: number; signal_to_noise_db: number | null; statement_match: number; speaker_match: number; similarity: number | null; left_out_seconds?: number; cleaned?: boolean } | null;
   created_at: string;
   consented_at: string | null;
   withdrawn_at: string | null;

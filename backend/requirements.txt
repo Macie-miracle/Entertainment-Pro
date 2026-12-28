@@ -13,3 +13,5 @@ numpy==2.5.5
 python-docx==1.2.0
 # Stay on 1.x: 2.0 removed the built-in phonemizer that the Piper and non-English Kokoro voices need.
 sherpa-onnx==1.13.8
+# Runs the Khmer transcriber, whose files sherpa-onnx can't load.
+onnxruntime==1.32.0

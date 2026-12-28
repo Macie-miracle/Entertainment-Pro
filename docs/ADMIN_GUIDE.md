@@ -30,7 +30,7 @@ The security log shows every voice that is withdrawn or deleted, and whether the
 |---|---|
 | Jobs stay on "Waiting for a worker" | The worker is not running. `docker compose ps`, then `docker compose logs worker`. |
 | "Something went wrong on the server" | The cause is in the worker's log, next to the job's number. |
-| "Voice cloning is not installed" | Run `download-models`. It needs the packs `pocket`, `wespeaker` and `silero`, and `whisper` to check English statements. |
+| "Voice cloning is not installed" | Run `download-models`. It needs the packs `pocket`, `wespeaker` and `silero`, and `whisper` to check statements (`whisper-base-khmer` for Khmer ones). |
 | "ElevenLabs could not delete its copy" | The voice is already off here. Try again, or delete it in your ElevenLabs account. |
 | No voices at all | The models are missing. Run `download-models`. |
 | "The saved key can no longer be read" | `VE_SECRET_KEY` changed. Put the old one back, or enter the provider key again. |

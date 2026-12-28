@@ -15,6 +15,7 @@ Checked on December 25, 2026. The app's own list is `backend/app/engines/catalog
 | Piper News | Indonesian | Not stated by its model card | **Not verified** |
 | Piper Kareem | Arabic | Not stated by its model card | **Not verified** |
 | Whisper base (int8) | Speech to text | MIT | Yes |
+| [Whisper base Khmer](https://huggingface.co/sengtha/whisper-base-khmer), `d7da9b0` | Checking Khmer consent statements | CC BY-SA 4.0 | Yes, crediting sengtha, iAny and the DDD-Cambodia corpus |
 | Silero VAD | Finding speech | MIT | Yes |
 | GTCRN | Voice isolation | MIT | Yes |
 | Pocket TTS (int8) | Voice cloning, English | CC BY 4.0 | Yes, crediting Kyutai. Only with the speaker's consent |
@@ -73,6 +74,15 @@ Voice isolation was tested with one English sentence in artificial noise at thre
 | Recordings of different voices | 0.39 at most |
 | Limit used to accept a statement | 0.55 |
 | The copy and the voice it was made from, 7 voices | 0.13 to 0.58 |
+
+| Pieces of 3 seconds of one Khmer speaker, 28 speakers from FLEURS | 0.65 or more in 99 of 100 |
+| The same pieces and a speaker of the other gender | 0.31 at most |
+| Limit used to keep a piece of a recording | 0.45 |
+
+**Finding the statement** (December 28, 2026). Built-in voices read it, with changed pitch and some noise for Khmer; no real person has read it yet.
+
+- Digits read one by one came back wrong in 4 of 4 Khmer statements, so the code is three common words now. With the final limits, all three were heard in 44 of 44 Khmer readings and in 10 of 10 English statements.
+- The statement itself matched 0.72 to 0.94. Other English speech reached 0.46 at most and other Khmer speech 0.25; the limit is 0.6. Spanish and French voices reading the English text were often refused, so people with a strong accent should read the Khmer one if they can.
 
 So the consent check separates speakers clearly, while the copies themselves are understandable but often only roughly alike. The best score came from the real recording. The app shows the likeness for each clone and marks them experimental.
 

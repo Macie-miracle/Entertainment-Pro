@@ -22,6 +22,8 @@ class Pack:
     license: str
     languages: tuple[str, ...]
     commercial_use: str  # yes | attribution | unverified
+    # Packs that are published as loose files, as (name, sha256). The url is then the folder they are in.
+    files: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,17 @@ SPEAKER = Pack(
     "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b", 25, "Recognizing a speaker", "CC BY 4.0",
     (), "attribution",
 )  # fmt: skip
-PACKS = [KOKORO, *(v.pack for v in PIPER), WHISPER, VAD, DENOISER, POCKET, SPEAKER]
+WHISPER_KHMER = Pack(
+    "whisper-base-khmer",
+    "https://huggingface.co/sengtha/whisper-base-khmer/resolve/d7da9b014bec98f34074c627ee4a75421460148c/",
+    "", 295, "Checking Khmer consent statements", "CC BY-SA 4.0", ("km",), "attribution",
+    files=(
+        ("tokenizer.json", "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3"),
+        ("onnx/encoder_model.onnx", "85d50f3c648c051435ffaed70eac49aa28c3a629bed9136265ac192b4fde6e2d"),
+        ("onnx/decoder_model_merged.onnx", "c0d415e63955fa8a9a017aa2b63baa007c835abab33eaa5d322e1974f8aa9cf3"),
+    ),
+)  # fmt: skip
+PACKS = [KOKORO, *(v.pack for v in PIPER), WHISPER, WHISPER_KHMER, VAD, DENOISER, POCKET, SPEAKER]
 
 # Speaker order inside the Kokoro model file. First letter: language. Second letter: gender.
 KOKORO_SPEAKERS = (

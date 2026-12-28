@@ -1,6 +1,7 @@
 """What the worker does for each type of job."""
 
 import hashlib
+import json
 import re
 import shutil
 
@@ -10,8 +11,10 @@ from sqlalchemy import update
 from .. import audio, storage
 from ..config import get_settings
 from ..engines import CLOUD, as_voice, local, user_engines
-from ..engines.base import SAMPLE_RATE, Engine, EngineError, Voice
+from ..engines.base import SAMPLE_RATE, Engine, EngineError, Segment, Voice
+from ..engines.catalog import WHISPER
 from ..engines.elevenlabs import USD_PER_CHANGED_MINUTE
+from ..engines.local import installed
 from ..jobs import JobContext
 from ..models import CustomVoice, ListeningTest, MediaAsset, Project, Transcript, User, now
 from . import video, voicefx, voices
@@ -193,8 +196,14 @@ DESIGN_PREVIEWS = 3
 _CHANGE_SECONDS = 270
 
 
+def _sample_language(provider: str, language: str) -> str:
+    """The model on this server only speaks English, whatever language the statement was read in."""
+    return "en" if provider == "local" else language
+
+
 def clone_cost(provider: str, transcriber: str, statement_seconds: float, language: str) -> float:
-    return round(stt_cost(transcriber, statement_seconds) + tts_cost(provider, len(SAMPLE_LINE[language])), 6)
+    line = SAMPLE_LINE[_sample_language(provider, language)]
+    return round(stt_cost(transcriber, statement_seconds) + tts_cost(provider, len(line)), 6)
 
 
 def design_cost(text: str) -> float:
@@ -204,6 +213,15 @@ def design_cost(text: str) -> float:
 
 def change_cost(seconds: float) -> float:
     return round(seconds / 60 * USD_PER_CHANGED_MINUTE, 6)
+
+
+def _named(file, params: dict, path) -> str:
+    """What the person calls a recording, for messages about it."""
+    for media_id in (*params["sample_ids"], params["consent_id"]):
+        asset, where = file(media_id)
+        if where == path:
+            return f"“{asset.name}”"
+    return "A recording"
 
 
 def run_clone(ctx: JobContext) -> dict:
@@ -228,43 +246,65 @@ def run_clone(ctx: JobContext) -> dict:
             raise EngineError("One of the recordings was deleted.")
         return asset, storage.path_for(asset.storage_key)
 
-    ctx.progress(0.05, "Checking the samples")
-    with ctx.heartbeat():
-        speech = voices.speech_only([file(i)[1] for i in p["sample_ids"]])
-        seconds = len(speech) / voices.RATE
-        if seconds < voices.MIN_SPEECH_SECONDS:
-            raise EngineError(f"The samples hold only {seconds:.0f} seconds of speech. Record at least "
-                              f"{voices.MIN_SPEECH_SECONDS}, better 30.")  # fmt: skip
-        samples_wav = ctx.workdir / "speech.wav"
-        audio.write_raw_wav(speech, voices.RATE, samples_wav)
-        quality = measure(samples_wav)
-        if quality.clipped_samples > 1000:
-            raise EngineError("The samples are distorted because they were recorded too loud. Record them again.")
-        speaker = voices.one_speaker(speech[: 60 * voices.RATE])
-
-    ctx.progress(0.25, "Listening to the statement")
+    ctx.progress(0.05, "Listening to the statement")
     asset, path = file(p["consent_id"])
     with ctx.heartbeat():
-        spoken = voices.speech_only([path])
-    if len(spoken) < voices.RATE:
-        raise EngineError("No speech was found in the statement (part 2). Check that your microphone picks up sound, or "
-                          "upload an audio or video file of the speaker reading it.")  # fmt: skip
+        recording = audio.decode_mono(path, voices.RATE)
+        if sum(len(r) for _, r in local.speech_regions(recording)) < voices.RATE:
+            raise EngineError("No speech was found in step 1. Check that your microphone picks up sound, or upload an "
+                              "audio or video file of the speaker reading the statement.")  # fmt: skip
     engine = engines[p["transcriber"]]
-    heard_file = ctx.workdir / "heard.txt"
+    heard_file = ctx.workdir / "heard.json"
     if not heard_file.exists():
         src = ctx.workdir / "statement"
         if not src.exists():
             src.symlink_to(path.resolve())
         with ctx.heartbeat():
-            heard = " ".join(s.text for s in engine.transcribe(src, language, [], lambda *_: None).segments)
+            heard = [s.as_dict() for s in engine.transcribe(src, language, [], lambda *_: None).segments]
         ctx.usage(engine.id, audio_seconds=asset.duration_seconds, cost=stt_cost(engine.id, asset.duration_seconds))
-        heard_file.write_text(heard)
-    match = voices.check_statement(v, owner, heard_file.read_text())
-    ctx.progress(0.45, "Comparing the voices")
+        heard_file.write_text(json.dumps(heard))
+    try:
+        with ctx.heartbeat():
+            statement = voices.find_statement(
+                v, owner, [Segment(**s) for s in json.loads(heard_file.read_text())],
+                (lambda a, b: local.listen(recording[int(a * voices.RATE) : int(b * voices.RATE)], language))
+                if engine is local else None,
+            )  # fmt: skip
+    except voices.StatementMissing as e:
+        with ctx.heartbeat():
+            other = language == "en" and installed(WHISPER) and local.sounds_like(recording) != "en"
+        raise EngineError(f"{e} The speech in it doesn't sound like English. The statement can also be read in Khmer."
+                          if other else str(e)) from None  # fmt: skip
+
+    ctx.progress(0.3, "Finding the speaker's voice")
     with ctx.heartbeat():
-        same = float(speaker @ voices.speaker_print(spoken))
-    if same < voices.SAME_SPEAKER:
-        raise EngineError("The statement and the samples don't sound like the same person. Only the speaker can agree.")
+        read = recording[int(statement.start * voices.RATE) : int(statement.end * voices.RATE)]
+        spoken = [r for _, r in local.speech_regions(read)]
+        speaker = voices.one_speaker(np.concatenate(spoken) if spoken else read)
+        found: list[voices.Speech] = []
+        for extra in voices.different_files([path, *(file(i)[1] for i in p["sample_ids"])]):
+            speech = voices.speech_of(speaker, extra)
+            # The pieces can only add up to the speaker's voice. This is the same check on all of them together.
+            same = float(speaker @ voices.speaker_print(speech.samples())) if speech.pieces else 0.0
+            if same < voices.SAME_SPEAKER:
+                raise EngineError(f"{_named(file, p, extra)} doesn't sound like the same person as the statement. Only the "
+                                  "speaker can agree. Remove this file, or let the person in it read the "
+                                  "statement.")  # fmt: skip
+            found.append(speech)
+        # Free speech sounds livelier than reading, so the extra recordings come first.
+        found = [*found[1:], found[0]]
+        speech = np.concatenate([f.samples() for f in found])
+        seconds = len(speech) / voices.RATE
+        if seconds < voices.MIN_SPEECH_SECONDS:
+            raise EngineError(f"Only {seconds:.0f} seconds of {v.speaker_name}'s speech were found. At least "
+                              f"{voices.MIN_SPEECH_SECONDS} are needed, better 30. Add another recording in "
+                              "step 2.")  # fmt: skip
+        samples_wav = ctx.workdir / "speech.wav"
+        audio.write_raw_wav(speech, voices.RATE, samples_wav)
+        quality = measure(samples_wav)
+        if quality.clipped_samples > 1000:
+            raise EngineError("The recordings are distorted because they were recorded too loud. Record them again.")
+        same = float(speaker @ voices.speaker_print(speech[: 60 * voices.RATE]))
 
     ctx.progress(0.55, "Making the voice")
     folder = get_settings().voices_root / v.id
@@ -272,17 +312,19 @@ def run_clone(ctx: JobContext) -> dict:
     external = None
     if v.provider == "local":
         # Cut from the original at full quality. The model works best with about 20 seconds.
-        _reference(p["sample_ids"], file, folder / "reference.wav")
+        _reference(found, folder / "reference.wav")
         key = f"local:clone:{v.id}"
     else:
         upload = ctx.workdir / "upload.mp3"
-        _reference(p["sample_ids"], file, ctx.workdir / "upload.wav", 120)
+        _reference(found, ctx.workdir / "upload.wav", 120)
         audio.convert(ctx.workdir / "upload.wav", upload, "mp3")
         with ctx.heartbeat():
             external = engines[v.provider].clone(v.name, upload, "Made in Vocal Expert AI with the speaker's consent")
         key = f"{v.provider}:{external}"
     checks = {"samples_seconds": round(seconds, 1), "signal_to_noise_db": quality.signal_to_noise_db,
-              "statement_match": match, "speaker_match": round(same, 2), "similarity": None}  # fmt: skip
+              "statement_match": statement.match, "speaker_match": round(same, 2), "similarity": None,
+              "left_out_seconds": round(sum(f.left_out for f in found), 1),
+              "cleaned": any(f.cleaned for f in found)}  # fmt: skip
     # The voice may have been deleted while this ran, and then it must not come back.
     ready = ctx.db.execute(
         update(CustomVoice).where(CustomVoice.id == v.id, CustomVoice.status == "draft")
@@ -300,7 +342,8 @@ def run_clone(ctx: JobContext) -> dict:
     ctx.progress(0.75, "Comparing the copy with the speaker")
     result = {"voice_id": v.id, **checks}
     try:
-        line = _speak(ctx, engines[v.provider], as_voice(v), SAMPLE_LINE[language], language, None)
+        speaks = _sample_language(v.provider, language)
+        line = _speak(ctx, engines[v.provider], as_voice(v), SAMPLE_LINE[speaks], speaks, None)
         with ctx.heartbeat():
             copy = voices.speaker_print(audio.resample(line, SAMPLE_RATE, voices.RATE))
         result["similarity"] = round(float(speaker @ copy), 2)
@@ -314,20 +357,17 @@ def run_clone(ctx: JobContext) -> dict:
     return result
 
 
-def _reference(ids: list[str], file, dest, limit: float = 20) -> None:
+def _reference(found: list[voices.Speech], dest, limit: float = 20) -> None:
     parts, room = [], int(limit * SAMPLE_RATE)
-    for i in ids:
-        path = file(i)[1]
-        full = audio.decode_mono(path, SAMPLE_RATE)
-        for start, region in local.speech_regions(audio.decode_mono(path, voices.RATE)):
-            ratio = SAMPLE_RATE / voices.RATE
-            piece = full[int(start * ratio) : int((start + len(region)) * ratio)][:room]
+    for speech in found:
+        if room <= 0:
+            break
+        for piece in speech.full_quality():
+            piece = piece[:room]
             parts += [piece, np.zeros(SAMPLE_RATE // 5, np.float32)]
             room -= len(piece)
             if room <= 0:
                 break
-        if room <= 0:
-            break
     speech = np.concatenate(parts)
     audio.write_raw_wav(speech * (0.8 / max(float(np.abs(speech).max()), 1e-6)), SAMPLE_RATE, dest)
 

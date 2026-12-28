@@ -44,7 +44,7 @@ Browser ──> web (Next.js, port 3000) ──/api──> api (FastAPI) ──>
 
 ## Cloned voices
 
-A `custom_voices` row starts as a draft with a statement and a random code. The `clone` job (`run_clone`) checks, in this order: enough clean speech from one person, the words and the code in the statement, and that both recordings come from the same speaker. Only then does it make the voice. `is_usable` reads the row again before every piece of speech, which is why withdrawing also stops running jobs. `withdraw` turns the voice off first and then deletes the recordings and the provider's copy; if the provider cannot be reached, `external_id` stays set so it can be tried again. Cloned voices are never picked automatically.
+A `custom_voices` row starts as a draft with a statement and three random code words. The `clone` job (`run_clone`) first finds the statement and its words anywhere in the recording, and takes the voice of whoever reads it. In every recording it then keeps only the pieces with that voice, after removing noise if that finds more of them, and stops when a file has none or there are less than 10 seconds in all. Only then does it make the voice. `is_usable` reads the row again before every piece of speech, which is why withdrawing also stops running jobs. `withdraw` turns the voice off first and then deletes the recordings and the provider's copy; if the provider cannot be reached, `external_id` stays set so it can be tried again. Cloned voices are never picked automatically.
 
 ## The router
 

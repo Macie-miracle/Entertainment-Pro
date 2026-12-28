@@ -107,12 +107,15 @@ export function MediaPicker({
   onChange,
   projectId,
   library = true,
+  multiple = false,
 }: {
   value: Media | null;
   onChange: (m: Media | null) => void;
   projectId?: string;
   /** Offer files that are already in the library. */
   library?: boolean;
+  /** Several files can be chosen at once. Each one is handed over on its own. */
+  multiple?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -130,6 +133,10 @@ export function MediaPicker({
       toast(e instanceof ApiError ? e.message : "The upload didn't work. Try again.", true);
     }
     setProgress(null);
+  }
+  async function sendAll(files: FileList | null) {
+    // Copied first: the list empties itself when the input is reset.
+    for (const f of [...(files ?? [])].slice(0, multiple ? 10 : 1)) await send(f, "upload");
   }
   const recorder = useRecorder((f) => send(f, "recording"));
 
@@ -160,17 +167,18 @@ export function MediaPicker({
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        if (progress === null && recorder.seconds === null) send(e.dataTransfer.files[0], "upload");
+        if (progress === null && recorder.seconds === null) sendAll(e.dataTransfer.files);
       }}
     >
       <input
         ref={input}
         type="file"
         accept={ACCEPT}
+        multiple={multiple}
         className="hidden"
         aria-label="Audio or video file"
         onChange={(e) => {
-          send(e.target.files?.[0], "upload");
+          sendAll(e.target.files);
           e.target.value = "";
         }}
       />
@@ -196,7 +204,7 @@ export function MediaPicker({
         </>
       ) : (
         <>
-          <p className="font-medium">Drop an audio or video file here</p>
+          <p className="font-medium">{multiple ? "Drop audio or video files here" : "Drop an audio or video file here"}</p>
           <p className="text-muted mt-1 mb-4 text-sm">MP3, WAV, M4A, MP4, MOV and all other common formats, up to 1 GB and 3 hours</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button onClick={() => input.current?.click()}>

@@ -64,11 +64,11 @@ It does not film or draw moving scenes from a description, and it does not add s
 
 Clone your own voice, or that of someone who agrees.
 
-1. Enter the speaker's full name and choose where the voice is made. **On this server** is free, private and speaks only English. **ElevenLabs** speaks every language here, Khmer included, and receives the recordings.
-2. Upload a video, sound file or voice recording with about 30 seconds of only this person speaking freely, or record it now. All common audio and video formats work.
-3. The speaker reads the statement on the screen aloud. Record it in the app, or upload a video or voice recording of it, for example one made on a phone. It names them, you, and a code that is new each time.
+1. Enter the speaker's full name, choose English or Khmer for the statement, and choose where the voice is made. **On this server** is free, private and speaks only English, also when the recordings are in Khmer. **ElevenLabs** speaks every language here, Khmer included, and receives the recordings.
+2. The speaker reads the statement on the screen aloud. Record it in the app, or upload a video or voice recording of it, for example one made on a phone. It names them and you, and ends with three words that are new each time. If they go on talking about anything for half a minute, this one recording is enough.
+3. If you like, add up to 10 more recordings of the same person: videos, voice messages or calls, in all common formats. Other people in them are left out, and background noise is reduced when it hides the voice.
 
-The voice is made only if the statement was read in full, the code is right, and the statement and the samples sound like the same person. If a check fails, the app says which one, and you can record again. A statement is valid for two hours.
+The voice is made only if the whole statement and its three words were heard, and every recording has the voice of the person who read it. At least 10 seconds of their speech are needed, better 30. If a check fails, the app says which file and why, and you can record again. A video in which the statement is not read can't be used in step 1. A statement is valid for two hours.
 
 Afterwards the app compares the copy with the speaker. Copies made on the server often sound only roughly like the person.
 

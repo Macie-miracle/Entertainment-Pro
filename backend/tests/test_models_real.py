@@ -4,6 +4,7 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
+import numpy as np
 import pytest
 
 from .conftest import MODELS
@@ -66,8 +67,6 @@ def test_speech_is_understood_again(language, tmp_path):
 
 
 def test_voice_isolation_brings_speech_back_out_of_noise(tmp_path):
-    import numpy as np
-
     from app import audio
     from app.engines import local, rank_voices
     from app.engines.local import isolate_voice
@@ -100,9 +99,6 @@ SAMPLE = (
 )
 
 
-CODE = "71539"
-
-
 def test_cloning_needs_the_speaker_and_then_works(client, tmp_path, monkeypatch):
     """Two built-in voices stand in for two people, so no real person's voice is needed."""
     from app import audio
@@ -113,14 +109,14 @@ def test_cloning_needs_the_speaker_and_then_works(client, tmp_path, monkeypatch)
     from .conftest import drain
 
     voices = {v.name: v for v in local.voices() if v.languages == ("en",)}
-    # Codes are random, and the transcriber drops a digit from some of them when a built-in voice reads them (67516 was
-    # heard as 6516). A person records again; here the code is fixed, so the result doesn't depend on the draw.
-    digits = iter(CODE)
-    monkeypatch.setattr("app.services.voices.secrets.choice", lambda _: next(digits))
+    # The words are random. They are fixed here, so the result doesn't depend on the draw.
+    monkeypatch.setattr("app.services.voices.secrets.randbelow", lambda _: 5)
 
     def record(name, text):
         f = tmp_path / "r.wav"
-        audio.write_raw_wav(local.synthesize(text, voices[name], "en", None), SAMPLE_RATE, f)
+        names = (name,) if isinstance(name, str) else name
+        said = [local.synthesize(text, voices[n], "en", None) for n in names]
+        audio.write_raw_wav(np.concatenate(said), SAMPLE_RATE, f)
         with f.open("rb") as h:
             r = client.post("/api/v1/media", files={"file": ("r.wav", h)}, data={"source": "recording"})
         return r.json()["id"]
@@ -136,13 +132,17 @@ def test_cloning_needs_the_speaker_and_then_works(client, tmp_path, monkeypatch)
         drain()
         return client.get(f"/api/v1/jobs/{r.json()['id']}").json()
 
+    def duration(media_id):
+        return client.get(f"/api/v1/media/{media_id}").json()["duration_seconds"]
+
     bella, michael = record("Bella", SAMPLE), record("Michael", SAMPLE)
     says_yes = record("Bella", v["statement"])
-    assert "more than one voice" in verify([bella, michael], says_yes)["error"]
     assert "same person" in verify([michael], says_yes)["error"]
-    assert "code was not heard" in verify([bella], record("Bella", "I agree to everything."))["error"]
-    done = verify([bella], says_yes)
+    assert "same person" in verify([bella, michael], says_yes)["error"]
+    assert "statement was not heard" in verify([bella], record("Bella", "I agree to everything."))["error"]
+    done = verify([record(("Michael", "Bella"), SAMPLE)], says_yes)  # both in one recording
     assert done["status"] == "succeeded", done["error"]
+    assert done["result"]["left_out_seconds"] == pytest.approx(duration(michael), abs=3)
     print(done["result"])
 
     key = client.get("/api/v1/custom-voices").json()[0]["voice_key"]
@@ -166,3 +166,17 @@ def test_cloning_needs_the_speaker_and_then_works(client, tmp_path, monkeypatch)
     assert reference_path(voice_id).exists()
     client.post(f"/api/v1/custom-voices/{voice_id}/withdraw")
     assert not reference_path(voice_id).exists()
+
+
+def test_khmer_speech_is_understood():
+    """Two native speakers, one sentence each (frontend/e2e/khmer/README.md)."""
+    from app.engines import local
+
+    folder = MODELS.parent.parent.parent / "frontend" / "e2e" / "khmer"
+    if not local.hears_khmer:
+        pytest.skip("the Khmer pack is not downloaded")
+    heard = local.transcribe(folder / "recording.ogg", "km", [], lambda *_: None)
+    text = normal(" ".join(s.text for s in heard.segments))
+    assert SequenceMatcher(None, normal((folder / "recording.txt").read_text(encoding="utf-8")), text).ratio() > 0.7, (
+        text
+    )

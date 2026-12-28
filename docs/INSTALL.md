@@ -17,7 +17,7 @@ You need Python 3.12 or newer, Node.js 22 and FFmpeg.
 cd backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m app.cli download-models      # about 1.1 GB. Name some to get only those: download-models kokoro whisper silero
+python -m app.cli download-models      # about 1.4 GB. Name some to get only those: download-models kokoro whisper silero
 alembic upgrade head
 uvicorn app.main:app --reload          # terminal 1
 python -m app.worker                   # terminal 2

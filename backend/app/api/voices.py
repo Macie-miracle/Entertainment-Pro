@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from .. import audio, storage
 from ..config import get_settings
 from ..deps import DB, AdminUser, CurrentUser, audit, check_project, client_ip, owned
-from ..engines import list_voices, rank_transcribers, user_engines
+from ..engines import list_voices, user_engines
 from ..engines.base import EngineError
 from ..engines.catalog import POCKET, SPEAKER, VAD
 from ..engines.local import installed
@@ -29,6 +29,7 @@ from .speech import Format, _approve, _enqueue
 router = APIRouter()
 VoiceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Gender = Literal["female", "male", "unspecified"]
+_NO_CHECKER = "Nothing on this server can check a statement in this language yet. Run the model download, or use the other language."
 
 
 class CustomVoiceOut(Out):
@@ -75,9 +76,12 @@ class CloneIn(BaseModel):
 
 
 class CloneRecordings(BaseModel):
-    sample_ids: Annotated[list[str], Field(min_length=1, max_length=10)]
     consent_id: str = Field(
-        description="Audio or video of the speaker reading the statement aloud, added after the statement was made."
+        description="Audio or video of the speaker reading the statement aloud, added after the statement was made. The "
+        "speaker may go on talking in it, and then no samples are needed."
+    )
+    sample_ids: Annotated[list[str], Field(max_length=10)] = Field(
+        [], description="More recordings of the speaker. Other people in them are left out."
     )
 
 
@@ -99,11 +103,8 @@ def start_clone(body: CloneIn, user: CurrentUser, db: DB) -> CustomVoiceOut:
     engines = user_engines(db, user.id)
     if body.provider not in engines:
         raise HTTPException(422, "Connect ElevenLabs in the Model center first.")
-    if not rank_transcribers(engines, body.statement_language):
-        raise HTTPException(
-            422, "Checking a Khmer statement needs Azure AI Speech or ElevenLabs. Connect one in the Model center, or use "
-            "the English statement.",
-        )  # fmt: skip
+    if not cloning.statement_checkers(engines, body.statement_language):
+        raise HTTPException(422, _NO_CHECKER)
     statement, code = cloning.new_statement(body.statement_language, body.speaker_name, user.name)
     v = CustomVoice(
         user_id=user.id, kind="clone", provider=body.provider, name=body.name, gender=body.gender,
@@ -115,6 +116,35 @@ def start_clone(body: CloneIn, user: CurrentUser, db: DB) -> CustomVoiceOut:
     return _out(v)
 
 
+class StatementIn(BaseModel):
+    statement_language: Literal["en", "km"]
+
+
+@router.post("/custom-voices/clones/{voice_id}/statement", tags=["Cloned and designed voices"])
+def replace_statement(voice_id: str, body: StatementIn, user: CurrentUser, db: DB) -> CustomVoiceOut:
+    """A new statement with new code words, for another language or when the old one expired."""
+    v = owned(db, CustomVoice, voice_id, user)
+    if v.kind != "clone" or v.status != "draft":
+        raise HTTPException(409, "This voice is already finished.")
+    if _being_made(db, v):
+        raise HTTPException(409, "This voice is already being made.")
+    if not limiter.allow(f"clone:{user.id}", 20, 3600):
+        raise HTTPException(429, "Too many new statements. Try again in an hour.")
+    if not cloning.statement_checkers(user_engines(db, user.id), body.statement_language):
+        raise HTTPException(422, _NO_CHECKER)
+    v.statement, v.statement_code = cloning.new_statement(body.statement_language, v.speaker_name, user.name)
+    v.statement_language, v.created_at = body.statement_language, now()
+    db.commit()
+    return _out(v)
+
+
+def _being_made(db: DB, v: CustomVoice) -> bool:
+    busy = db.scalars(
+        select(Job).where(Job.user_id == v.user_id, Job.type == "clone", Job.status.in_(("queued", "running")))
+    )
+    return any(j.params["voice_id"] == v.id for j in busy)
+
+
 def _clone_plan(voice_id: str, body: CloneRecordings, user: CurrentUser, db: DB) -> tuple[CustomVoice, str, float]:
     v = owned(db, CustomVoice, voice_id, user)
     if v.kind != "clone" or v.status != "draft":
@@ -123,23 +153,21 @@ def _clone_plan(voice_id: str, body: CloneRecordings, user: CurrentUser, db: DB)
         raise HTTPException(409, "This statement has expired. Start again to get a new one.")
     consent = owned(db, MediaAsset, body.consent_id, user)
     samples = [owned(db, MediaAsset, i, user) for i in dict.fromkeys(body.sample_ids)]
-    # The one-time code in the statement, checked by the job, is what shows that a file was not made earlier.
+    # The code words in the statement, checked by the job, are what shows that a file was not made earlier.
     if consent.source not in ("recording", "upload") or consent.created_at < v.created_at:
         raise HTTPException(
             422, "Record the statement now, or upload a new audio or video file of the speaker reading it."
         )
-    if consent.id in body.sample_ids:
-        raise HTTPException(422, "Use a separate recording for the statement.")
-    if consent.duration_seconds > 120:
-        raise HTTPException(422, "The statement is too long. Record only the text shown.")
+    if consent.duration_seconds > 600:
+        raise HTTPException(422, "The recording with the statement can be at most 10 minutes long.")
     if sum(m.duration_seconds for m in samples) > 1800:
         raise HTTPException(422, "Use at most 30 minutes of samples.")
     for m in (*samples, consent):
         if m.ai_generated or audio.is_labelled_ai(storage.path_for(m.storage_key)):
             raise HTTPException(422, f"“{m.name}” is AI-generated. Use recordings of a real person.")
-    ranked = rank_transcribers(user_engines(db, user.id), v.statement_language)
+    ranked = cloning.statement_checkers(user_engines(db, user.id), v.statement_language)
     if not ranked:
-        raise HTTPException(422, "Nothing can check the statement any more. Connect a provider in the Model center.")
+        raise HTTPException(422, _NO_CHECKER)
     cost = clone_cost(v.provider, ranked[0].id, consent.duration_seconds, v.statement_language)
     return v, ranked[0].id, round(cost, 4)
 
@@ -154,10 +182,7 @@ def verify_clone(voice_id: str, body: VerifyIn, user: CurrentUser, db: DB) -> Jo
     """Check the consent and make the voice. The job fails with a reason when a check does not pass."""
     v, transcriber, cost = _clone_plan(voice_id, body, user, db)
     _approve(cost, body.approved_cost_usd)
-    busy = db.scalars(
-        select(Job).where(Job.user_id == user.id, Job.type == "clone", Job.status.in_(("queued", "running")))
-    )
-    if any(j.params["voice_id"] == v.id for j in busy):
+    if _being_made(db, v):
         raise HTTPException(409, "This voice is already being made.")
     params = {"voice_id": v.id, "sample_ids": list(dict.fromkeys(body.sample_ids)), "consent_id": body.consent_id,
               "transcriber": transcriber}  # fmt: skip

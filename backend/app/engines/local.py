@@ -9,6 +9,7 @@ from .. import audio
 from ..config import get_settings
 from . import catalog
 from .base import SAMPLE_RATE, EngineError, Progress, Segment, Transcription, Voice
+from .khmer_whisper import KhmerWhisper
 
 _STT_RATE = 16_000
 _MAX_LOADED_VOICES = 3  # each loaded Kokoro model holds roughly 300 MB
@@ -82,6 +83,11 @@ class LocalEngine:
     def __init__(self) -> None:
         self._tts: OrderedDict[str, object] = OrderedDict()
         self._recognizer = None
+        self._khmer = None
+
+    @property
+    def hears_khmer(self) -> bool:
+        return installed(catalog.WHISPER_KHMER) and installed(catalog.VAD)
 
     @property
     def stt_languages(self):
@@ -240,6 +246,10 @@ class LocalEngine:
         return regions
 
     def _decode(self, samples: np.ndarray, language: str | None) -> tuple[str, str]:
+        if language == "km":
+            if self._khmer is None:
+                self._khmer = KhmerWhisper(pack_path(catalog.WHISPER_KHMER), get_settings().model_threads)
+            return self._khmer.transcribe(samples), "km"
         recognizer = self._whisper()
         stream = recognizer.create_stream()
         if language:
@@ -248,6 +258,16 @@ class LocalEngine:
         stream.accept_waveform(_STT_RATE, np.concatenate([samples, np.zeros(_STT_RATE, np.float32)]))
         recognizer.decode_stream(stream)
         return stream.result.text.strip(), stream.result.lang
+
+    def listen(self, samples: np.ndarray, language: str) -> str:
+        """Up to 30 seconds in one go, pauses included. Mono float32 at 16 kHz."""
+        return self._decode(samples, language)[0]
+
+    def sounds_like(self, samples: np.ndarray) -> str | None:
+        """The language most of the longest passages seem to be in. Mono float32 at 16 kHz."""
+        regions = sorted((r for _, r in self.speech_regions(samples)), key=len)[-3:]
+        found = [self._decode(r, None)[1] for r in regions]
+        return max(found, key=found.count) if found else None
 
     def transcribe(
         self, path: Path, language: str | None, vocabulary: list[str], on_progress: Progress

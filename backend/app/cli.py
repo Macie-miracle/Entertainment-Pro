@@ -5,6 +5,7 @@ import hashlib
 import shutil
 import sys
 import tarfile
+from pathlib import Path
 
 import httpx
 from sqlalchemy import select
@@ -28,22 +29,32 @@ def make_admin(email: str) -> int:
     return 0
 
 
+def _fetch(url: str, sha256: str, dest: Path) -> None:
+    digest = hashlib.sha256()
+    with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r, dest.open("wb") as f:
+        r.raise_for_status()
+        for block in r.iter_bytes(1024 * 1024):
+            digest.update(block)
+            f.write(block)
+    if digest.hexdigest() != sha256:
+        raise RuntimeError("the download does not match its expected checksum")
+
+
 def _download(pack: Pack) -> None:
     root = get_settings().model_root
     root.mkdir(parents=True, exist_ok=True)
-    part = root / f".{pack.id}.part"
     staging = root / f".{pack.id}.unpack"
     shutil.rmtree(staging, ignore_errors=True)
-    digest = hashlib.sha256()
+    part = root / f".{pack.id}.part"
     try:
-        with httpx.stream("GET", pack.url, follow_redirects=True, timeout=60) as r, part.open("wb") as f:
-            r.raise_for_status()
-            for block in r.iter_bytes(1024 * 1024):
-                digest.update(block)
-                f.write(block)
-        if digest.hexdigest() != pack.sha256:
-            raise RuntimeError("the download does not match its expected checksum")
-        # Unpacked aside and moved into place, so an interrupted run never looks installed.
+        # Put together aside and moved into place, so an interrupted run never looks installed.
+        if pack.files:
+            staging.mkdir()
+            for name, sha256 in pack.files:
+                _fetch(pack.url + name, sha256, staging / name.rsplit("/", 1)[-1])
+            staging.replace(pack_path(pack))
+            return
+        _fetch(pack.url, pack.sha256, part)
         if pack.url.endswith(".onnx"):
             part.replace(pack_path(pack))
         else:

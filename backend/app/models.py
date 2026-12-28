@@ -182,7 +182,7 @@ class CustomVoice(Base):
     speaker_name: Mapped[str | None] = mapped_column(String(80))
     statement: Mapped[str | None] = mapped_column(Text)
     statement_language: Mapped[str | None] = mapped_column(String(16))
-    statement_code: Mapped[str | None] = mapped_column(String(8))
+    statement_code: Mapped[str | None] = mapped_column(String(120))  # the words, in order
     speaker_token: Mapped[str | None] = mapped_column(String(80), unique=True)  # lets the speaker withdraw
     checks: Mapped[dict | None] = mapped_column(JSON)
     consented_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

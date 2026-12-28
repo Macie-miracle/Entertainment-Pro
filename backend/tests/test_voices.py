@@ -12,40 +12,49 @@ from .conftest import drain, tone
 from .test_speech import finished
 
 SOKHA, DARA = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+DARA_HZ = 440
 
 
 @pytest.fixture
 def cloning(client, monkeypatch, db):
     """Cloning with the models replaced. The test decides what is heard and who seems to be speaking."""
     from app.api import voices as api
+    from app.audio import probe
     from app.engines import local
     from app.models import CustomVoice
     from app.services import voices as mod
 
     class Box:
         heard = None  # None means the statement was read perfectly
-        speakers: list = []  # one for each voice print taken, Sokha when it runs out
         spoken: list = []
 
-    Box.speakers, Box.spoken = [], []
+    def who(samples):
+        """A low tone stands for Sokha, a high one for Dara."""
+        tone = np.argmax(np.abs(np.fft.rfft(samples[:16_000], 16_000)))
+        return SOKHA if tone < DARA_HZ - 50 else DARA
+
+    Box.spoken = []
     monkeypatch.setattr(api, "installed", lambda pack: True)
     monkeypatch.setattr("app.engines.installed", lambda pack: True)
     monkeypatch.setattr(local, "voices", lambda: [])
     monkeypatch.setattr(type(local), "stt_languages", property(lambda _: {"en": "supported"}))
     monkeypatch.setattr(local, "speech_regions", lambda samples: [(0, samples)])
+    monkeypatch.setattr(type(local), "hears_khmer", True)
 
     def transcribe(path, language, vocabulary, on_progress):
         db.expire_all()
         v = db.query(CustomVoice).order_by(CustomVoice.created_at.desc()).first()
-        return Transcription(language, [Segment(0, 1, Box.heard if Box.heard is not None else v.statement)])
+        said = Box.heard if Box.heard is not None else v.statement
+        return Transcription(language, [Segment(0, probe(path).duration, said)])
 
     def synthesize(text, voice, language, style):
         Box.spoken.append((voice.name, text))
         return np.ones(4800, np.float32) * 0.1
 
     monkeypatch.setattr(local, "transcribe", transcribe)
+    monkeypatch.setattr(local, "listen", lambda samples, language: "")
     monkeypatch.setattr(local, "synthesize", synthesize)
-    monkeypatch.setattr(mod, "speaker_print", lambda samples: Box.speakers.pop(0) if Box.speakers else SOKHA)
+    monkeypatch.setattr(mod, "speaker_print", who)
     return Box
 
 
@@ -58,6 +67,12 @@ def draft(client, **kw):
 def recordings(client, upload, tmp_path, seconds=12):
     sample = upload(client, tone(tmp_path / "s.wav", seconds)).json()["id"]
     return {"sample_ids": [sample], "consent_id": upload(client, source="recording").json()["id"]}
+
+
+def dara(client, upload, path, seconds=12, sokha=0):
+    """A recording of someone else, after some seconds of Sokha."""
+    source = f"aevalsrc=exprs='0.1*sin(2*PI*t*if(lt(t,{sokha}),220,{DARA_HZ}))':s=16000"
+    return upload(client, tone(path, seconds, source), path.name).json()["id"]
 
 
 def verify(client, v, body):
@@ -101,9 +116,9 @@ def test_nothing_exists_before_consent(client, cloning):
 @pytest.mark.parametrize(
     ("heard", "why"),
     [
-        ("Hello there, this is something else entirely.", "code was not heard"),
-        ("My code is {code}", "does not match the statement"),
-        ("{other}", "code was not heard"),
+        ("Hello there, this is something else entirely.", "statement was not heard"),
+        ("My code words are {code}", "statement was not heard"),
+        ("{other}", "not its code words"),
     ],
 )
 def test_a_wrong_statement_is_refused(client, cloning, upload, tmp_path, db, heard, why):
@@ -111,8 +126,8 @@ def test_a_wrong_statement_is_refused(client, cloning, upload, tmp_path, db, hea
 
     v = draft(client)
     code = db.get(CustomVoice, v["id"]).statement_code
-    # An older recording of the same person: the right words with another code.
-    older = v["statement"].replace(" ".join(code), " ".join(reversed(code)) if code != code[::-1] else "1 1 1 1 3")
+    # An older recording of the same person: the right text with other words.
+    older = v["statement"].replace(", ".join(code.split()), ", ".join(reversed(code.split())))
     cloning.heard = heard.format(code=code, other=older)
     job = finished(client, verify(client, v, recordings(client, upload, tmp_path)))
     assert job["status"] == "failed" and why in job["error"]
@@ -123,17 +138,68 @@ def test_a_wrong_statement_is_refused(client, cloning, upload, tmp_path, db, hea
 
 def test_someone_else_cannot_agree_for_the_speaker(client, cloning, upload, tmp_path):
     v = draft(client)
-    cloning.speakers = [SOKHA, SOKHA, SOKHA, DARA]  # whole sample, its two windows, then the statement
-    job = finished(client, verify(client, v, recordings(client, upload, tmp_path)))
-    assert job["status"] == "failed" and "same person" in job["error"]
+    body = recordings(client, upload, tmp_path) | {"consent_id": dara(client, upload, tmp_path / "yes.wav")}
+    job = finished(client, verify(client, v, body))
+    assert job["status"] == "failed" and "same person" in job["error"] and "tone.wav" in job["error"]
     assert voice_ids(client) == []
 
 
-def test_samples_must_be_one_person_and_long_enough(client, cloning, upload, tmp_path):
+def test_two_people_cannot_read_one_statement(client, cloning, upload, tmp_path):
     v = draft(client)
-    cloning.speakers = [SOKHA, SOKHA, DARA]
-    assert "more than one voice" in finished(client, verify(client, v, recordings(client, upload, tmp_path)))["error"]
-    assert "5 seconds" in finished(client, verify(client, v, recordings(client, upload, tmp_path, 5)))["error"]
+    both = dara(client, upload, tmp_path / "both.wav", 12, sokha=6)
+    job = finished(client, verify(client, v, {"consent_id": both}))
+    assert "More than one voice" in job["error"] and voice_ids(client) == []
+
+
+def test_one_recording_is_enough(client, cloning, upload, tmp_path):
+    v = draft(client)
+    only = upload(client, tone(tmp_path / "all.wav", 12)).json()["id"]
+    job = finished(client, verify(client, v, {"consent_id": only}))
+    assert job["status"] == "succeeded", job["error"]
+    assert job["result"]["samples_seconds"] == pytest.approx(12, abs=0.1)
+
+
+def test_the_same_file_twice_counts_once(client, cloning, upload, tmp_path):
+    f = tone(tmp_path / "all.wav", 7)
+    v = draft(client)
+    first, copy = (upload(client, f, name).json()["id"] for name in ("a.wav", "b.wav"))
+    job = finished(client, verify(client, v, {"consent_id": first, "sample_ids": [first, copy]}))
+    assert "Only 7 seconds" in job["error"]
+
+
+def test_other_people_in_a_recording_are_left_out(client, cloning, upload, tmp_path):
+    from app import audio
+    from app.engines.local import reference_path
+
+    v = draft(client)
+    mixed = dara(client, upload, tmp_path / "talk.wav", 24, sokha=12)
+    job = finished(client, verify(client, v, recordings(client, upload, tmp_path) | {"sample_ids": [mixed]}))
+    assert job["status"] == "succeeded", job["error"]
+    assert job["result"]["left_out_seconds"] == pytest.approx(12, abs=0.1)
+    reference = audio.decode_mono(reference_path(v["id"]), 24_000)
+    spectrum = np.abs(np.fft.rfft(reference)) / len(reference)
+    at = lambda hz: spectrum[int(hz * len(reference) / 24_000) - 5 : int(hz * len(reference) / 24_000) + 6].max()  # noqa: E731
+    assert at(DARA_HZ) < at(220) / 100
+
+
+def test_there_must_be_enough_speech(client, cloning, upload, tmp_path):
+    v = draft(client)
+    assert "Only 7 seconds" in finished(client, verify(client, v, recordings(client, upload, tmp_path, 5)))["error"]
+
+
+def test_a_statement_can_be_replaced(client, other, cloning, upload, monkeypatch):
+    from app.engines import local
+
+    v = draft(client)
+    path = f"/api/v1/custom-voices/clones/{v['id']}/statement"
+    before = upload(client).json()["id"]
+    assert client.post(path, json={"statement_language": "km"}).status_code == 200  # the pack is installed here
+    monkeypatch.setattr(type(local), "hears_khmer", False)
+    assert "language" in client.post(path, json={"statement_language": "km"}).json()["detail"]
+    new = client.post(path, json={"statement_language": "en"}).json()
+    assert new["statement"] != v["statement"] and new["statement_language"] == "en"
+    assert verify(client, v, {"consent_id": before}).status_code == 422  # made for the old statement
+    assert other.post(path, json={"statement_language": "en"}).status_code == 404
 
 
 def test_both_parts_can_be_uploaded_as_video(client, cloning, upload, tmp_path):
@@ -150,9 +216,9 @@ def test_an_uploaded_statement_is_checked_like_a_recorded_one(client, cloning, u
     v = draft(client)
     body = recordings(client, upload, tmp_path) | {"consent_id": upload(client).json()["id"]}
     cloning.heard = "My name is Sokha Chan. An old video without the code."
-    assert "code was not heard" in finished(client, verify(client, v, body))["error"]
+    assert "statement was not heard" in finished(client, verify(client, v, body))["error"]
     cloning.heard = None
-    cloning.speakers = [SOKHA, SOKHA, SOKHA, DARA]
+    body["consent_id"] = dara(client, upload, tmp_path / "other.wav")
     assert "same person" in finished(client, verify(client, v, body))["error"]
     assert voice_ids(client) == []
 
@@ -164,7 +230,7 @@ def test_a_silent_statement_says_which_part_is_silent(client, cloning, upload, t
     v = draft(client)
     silent = upload(client, tone(tmp_path / "quiet.wav", 5, "aevalsrc=exprs=0"), source="recording").json()["id"]
     job = finished(client, verify(client, v, recordings(client, upload, tmp_path) | {"consent_id": silent}))
-    assert "statement (part 2)" in job["error"] and "microphone" in job["error"]
+    assert "step 1" in job["error"] and "microphone" in job["error"]
 
 
 def test_recordings_that_cannot_prove_consent_are_refused(client, other, cloning, upload, tmp_path, db):
@@ -178,7 +244,6 @@ def test_recordings_that_cannot_prove_consent_are_refused(client, other, cloning
     db.get(MediaAsset, made).source = "enhance"
     db.commit()
     assert "Record the statement" in verify(client, v, good | {"consent_id": made}).json()["detail"]
-    assert verify(client, v, good | {"sample_ids": [good["consent_id"]]}).status_code == 422
     theirs = upload(other, source="recording").json()["id"]
     assert verify(client, v, good | {"consent_id": theirs}).status_code == 404
     assert verify(other, v, good).status_code == 404
@@ -258,30 +323,56 @@ def test_other_people_cannot_see_or_use_a_voice(client, other, clone):
 
 
 @pytest.mark.parametrize(
-    ("language", "text", "code"),
+    ("code", "text", "right"),
     [
-        ("en", "My code is 3 7 1 9 6.", "37196"), ("en", "my code is 37196", "37196"),
-        ("en", "Code is three, seven, one, nine, six.", "37196"),
-        ("km", "លេខកូដ ៣ ៧ ១ ៩ ៦", "37196"), ("km", "លេខកូដ បី ប្រាំពីរ មួយ ប្រាំបួន ប្រាំមួយ", "37196"),
+        ("river candle orange", "My code words are River, candle, orange.", True),
+        ("river candle orange", "my code words are river kandle oranges", True),
+        ("river candle orange", "My code words are orange, candle, river.", False),
+        ("river candle orange", "My code words are river, candle, garden.", False),
+        ("river candle orange", "", False),
+        ("គ្រូបង្រៀន ផ្កាឈូក សៀមរាប", "ពាក្យសម្ងាត់របស់ខ្ញុំគឺគ្រូបង្រៀនផ្កាឈូកសៀមរាប។", True),
+        ("គ្រូបង្រៀន ផ្កាឈូក សៀមរាប", "ពាក្យសម្ងាត់របស់ខ្ញុំគឺគ្រូបង្រៀនខ្មៅដៃសៀមរាប។", False),
     ],
-)  # fmt: skip
-def test_the_code_is_understood_however_it_is_written(language, text, code):
-    from app.services.voices import heard_code
+)
+def test_small_mistakes_in_the_code_words_are_fine(code, text, right):
+    from app.services.voices import code_was_heard
 
-    assert code in heard_code(text, language)
+    assert code_was_heard(code, text) == right
+
+
+def test_no_two_code_words_are_easily_confused():
+    from app.services.voices import _CODE_WORDS, code_was_heard
+
+    for words in _CODE_WORDS.values():
+        assert len(set(words)) == len(words) >= 17
+        assert [(a, b) for a in words for b in words if a != b and code_was_heard(a, b)] == []
 
 
 @pytest.mark.parametrize("language", ["en", "km"])
-def test_statements_pass_their_own_check(language):
+def test_the_statement_is_found_inside_a_longer_recording(language):
     from app.models import CustomVoice
-    from app.services.voices import check_statement, new_statement
+    from app.services.voices import StatementMissing, find_statement, new_statement
 
     text, code = new_statement(language, "Sokha", "Dara")
     v = CustomVoice(statement_language=language, statement_code=code, speaker_name="Sokha")
-    assert check_statement(v, "Dara", text) == 1
+    whole = find_statement(v, "Dara", [Segment(0, 12, text)])
+    assert whole.match > 0.85 and (whole.start, whole.end) == (0, 12)
+    chat = [Segment(i * 5, i * 5 + 4, "And then we went to the market to buy some fish.") for i in range(20)]
+    start, words = text.split(", ")[0].rsplit(" ", 1)[0], ", ".join(code.split())
+    read = [Segment(50, 60, start), Segment(62, 64, words)]  # a pause before the words
+    found = find_statement(v, "Dara", [*chat[:10], *read, *chat[13:]])
+    assert (found.start, found.end) == (50, 64)
+    cut = [Segment(50, 60, start), Segment(60, 61, "...")]  # the words were lost where the speech was cut
+    with pytest.raises(EngineError, match="not its code words"):
+        find_statement(v, "Dara", cut)
+    asked = []
+    find_statement(v, "Dara", cut, lambda a, b: asked.append((a, b)) or words)
+    assert asked == [(50, 64)]
+    with pytest.raises(StatementMissing):
+        find_statement(v, "Dara", chat)
 
 
-# -- ElevenLabs -----------------------------------------------------------------------------------------------
+# -- ElevenLabs --# -- ElevenLabs -----------------------------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -481,13 +572,3 @@ def test_listening_test(client, other, eleven, db):
     assert (res["native_raters"], res["sentences_rated"], res["read_correctly"], res["naturalness"]) == (1, 50, 0.98, 4)
     assert client.delete(f"/api/v1/listening-tests/{test_id}").status_code == 204
     drain()
-
-
-def test_the_code_never_repeats_a_digit_in_a_row():
-    from app.services.voices import new_statement
-
-    for language in ("en", "km"):
-        for _ in range(200):
-            statement, code = new_statement(language, "Bella", "Sokha")
-            assert len(code) == 5 and " ".join(code) in statement
-            assert all(a != b for a, b in zip(code, code[1:], strict=False))
